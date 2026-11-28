@@ -1,0 +1,36 @@
+name: pytest
+
+on:
+  push:
+    branches: ["master"]
+  pull_request:
+    branches: ["master"]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Set up Python ${{ matrix.python-version }}
+        run: uv python install ${{ matrix.python-version }}
+      - name: Install dependencies
+        # TEMPORARY: cadbuildr-foundation 0.3.0 and cadbuildr-frames 0.3.0 are
+        # not on PyPI yet; install them from their repos' master until they
+        # are, then replace these lines with `uv sync --dev` and restore uv.lock.
+        run: |
+          uv venv --python ${{ matrix.python-version }}
+          uv pip install "cadbuildr-foundation @ git+https://github.com/cadbuildr/foundation@master"
+          uv pip install "cadbuildr-frames @ git+https://github.com/cadbuildr/frames@master"
+          uv pip install --no-deps -e .
+          uv pip install "pytest>=8,<9" numpy
+      - name: Test with pytest
+        run: uv run --no-sync pytest tests -q -p no:cacheprovider

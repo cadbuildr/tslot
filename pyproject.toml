@@ -1,16 +1,20 @@
 [project]
 name = "cadbuildr-tslot"
-version = "0.1.0"
-description = "T-slot aluminium framing on CADbuildr foundation + frames: catalog profiles (80/20 first), connectors with part numbers, one-liner boxes / tables, BOM and checks"
+version = "0.2.0"
+description = "T-slot aluminium framing on CADbuildr foundation + frames: 80/20, Bosch Rexroth and item profiles traced from the vendors' drawings, connectors with part numbers, frames, doors, linear bearings, BOM, stock cut plans and checks"
 readme = "README.md"
 requires-python = ">=3.10.0,<4.0.0"
 authors = [
     {name = "CADbuildr Team"},
 ]
 dependencies = [
-    "cadbuildr-foundation>=0.2.21,<0.3.0",
-    "cadbuildr-frames>=0.2.0,<0.3.0",
+    "cadbuildr-foundation>=0.3.0,<0.4.0",
+    "cadbuildr-frames>=0.3.0,<0.4.0",
+    "numpy>=1.24",
 ]
+
+[project.entry-points."cadbuildr.libraries"]
+tslot = "cadbuildr.tslot"
 
 [dependency-groups]
 dev = [
@@ -27,3 +31,7 @@ requires = [
     "hatchling>=1.27.0",
 ]
 build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]

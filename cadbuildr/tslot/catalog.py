@@ -56,6 +56,9 @@ class ProfileSpec:
     description: str
     source: str
     approximated: Mapping[str, str] = field(default_factory=dict)
+    # key of a section measured from the vendor's drawing
+    # (``catalogs/c8020_sections.py``); None = parametric section
+    drawing: str | None = None
 
     @property
     def designation(self) -> str:
@@ -131,6 +134,33 @@ class Catalog:
         return self.connectors[self.defaults[key]]
 
 
+MULTI_CELL_SECTION = (
+    "Estimated: the hollows between cells are NOT drawn from the vendor's line "
+    "drawing (not available to this build); they are parametric cavities sized "
+    "so the modelled area matches the catalog area. Deflection uses the "
+    "catalog Ix / Iy when listed, else this estimated section"
+)
+
+
+def mark_estimated_sections(
+    profiles: dict[str, ProfileSpec], pitch: Mapping[str, float]
+) -> dict[str, ProfileSpec]:
+    """Add the ``section`` estimate note to every multi-cell profile."""
+    from dataclasses import replace
+
+    out = {}
+    for pn, spec in profiles.items():
+        cells = round(spec.width / pitch[spec.series]) * round(
+            spec.height / pitch[spec.series]
+        )
+        if cells > 1 and spec.drawing is None and "section" not in spec.approximated:
+            spec = replace(
+                spec, approximated={**spec.approximated, "section": MULTI_CELL_SECTION}
+            )
+        out[pn] = spec
+    return out
+
+
 _CATALOGS: dict[str, Catalog] = {}
 
 
@@ -140,12 +170,61 @@ def register_catalog(catalog: Catalog) -> Catalog:
     return catalog
 
 
+def _load_builtins() -> None:
+    # built-in catalogs register themselves on import
+    from . import catalogs  # noqa: F401
+
+
 def get_catalog(name: str = "8020") -> Catalog:
     if name not in _CATALOGS:
-        # built-in catalogs register themselves on import
-        from . import catalogs  # noqa: F401
+        _load_builtins()
     if name not in _CATALOGS:
         raise ValueError(
             f"unknown T-slot catalog {name!r}; known: {', '.join(_CATALOGS)}"
         )
     return _CATALOGS[name]
+
+
+def catalog_names() -> list[str]:
+    """Names of the registered catalogs (built-ins first)."""
+    _load_builtins()
+    return list(_CATALOGS)
+
+
+def all_profiles() -> list[str]:
+    """Profile part numbers of every registered catalog (they are unique
+    across catalogs: non-80/20 catalogs prefix theirs, e.g. ``B20-2040``)."""
+    _load_builtins()
+    return [pn for cat in _CATALOGS.values() for pn in cat.profiles]
+
+
+def all_connectors(kinds: tuple[str, ...] | None = None) -> list[str]:
+    """Connector part numbers of every registered catalog, optionally only
+    the ``kinds`` given (substring match: ``("tnut",)`` takes every T-nut)."""
+    _load_builtins()
+    return [
+        pn
+        for cat in _CATALOGS.values()
+        for pn, spec in cat.connectors.items()
+        if kinds is None or any(k in spec.kind for k in kinds)
+    ]
+
+
+def find_catalog(part_number: str, preferred: str | Catalog | None = None) -> Catalog:
+    """The catalog listing ``part_number`` (a profile or a connector):
+    ``preferred`` first, then every registered catalog."""
+    _load_builtins()
+    pn = str(part_number).strip()
+    order: list[Catalog] = []
+    if preferred is not None:
+        order.append(
+            get_catalog(preferred) if isinstance(preferred, str) else preferred
+        )
+    order += [c for c in _CATALOGS.values() if not any(c is o for o in order)]
+    for cat in order:
+        if pn in cat.profiles or pn in cat.connectors:
+            return cat
+    raise ValueError(
+        f"unknown T-slot part number {part_number!r} in catalogs "
+        f"{', '.join(c.name for c in order)}; profiles: {', '.join(all_profiles())}"
+    )

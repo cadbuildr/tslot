@@ -13,6 +13,8 @@ converted to mm / mm² / kg/m / mm⁴ on load.
 
 from __future__ import annotations
 
+from .c8020_sections import SECTIONS
+from .c8020_sections import SOURCE as SECTION_SOURCE
 from ..catalog import (
     INCH,
     LB_PER_IN_TO_KG_PER_M,
@@ -20,6 +22,7 @@ from ..catalog import (
     ConnectorSpec,
     ProfileSpec,
     SlotSeries,
+    mark_estimated_sections,
     register_catalog,
 )
 
@@ -45,9 +48,9 @@ _DRAWING_DIMS = (
     "this feature — it reproduces the catalog section area within 1-3 %"
 )
 _METRIC_SLOT = (
-    "80/20 does not publish metric slot dimensions; opening / lip / undercut "
-    "are typical values for the series' fastener, depth solved so the 1-cell "
-    "section area equals the catalog area"
+    "Estimated: 80/20 does not print metric slot dimensions; opening / lip / "
+    "bottom are typical values for the series' fastener (depth and undercut "
+    "are measured on the drawing, see 'measured')"
 )
 
 # ----------------------------------------------------------------- series
@@ -177,6 +180,11 @@ _HOLLOW_2X2 = {
     "modelled section is ~12 % above the catalog area (BOM weight uses the "
     "catalog value)"
 }
+
+# 80/20 full catalog PDF (Aug 2024), profile table on page {n}
+_PDF = "https://downloads.8020.net/downloads/misc/download/id/374 p. {}"
+# kg/m -> lb/in (this table's weight unit)
+_KG_M = 1.0 / LB_PER_IN_TO_KG_PER_M
 
 # ---------------------------------------------------------------- profiles
 # part number: (series, width, height, area, weight lb/in, Ix, Iy, source,
@@ -336,6 +344,99 @@ _PROFILES = {
         "https://8020.net/45-4545.html",
         {},
     ),
+    # Nov-27 wave: light and multi-cell profiles, values from the profile
+    # tables of the catalog PDF (pages below); metric weights are printed
+    # in kg/m there (converted to lb/in for this table).
+    "1515-Lite": ("15", 1.5, 1.5, 0.896, 0.0873, 0.1853, 0.1853, _PDF.format(64), {}),
+    "1530-Lite": ("15", 1.5, 3, 1.722, 0.1679, 1.3847, 0.3935, _PDF.format(78), {}),
+    "30-3060": (
+        "30",
+        30,
+        60,
+        5.928,
+        1.6428 * _KG_M,
+        19.6933,
+        5.4332,
+        _PDF.format(104),
+        {},
+    ),
+    "30-6060": (
+        "30",
+        60,
+        60,
+        9.299,
+        2.5787 * _KG_M,
+        36.3307,
+        36.3307,
+        _PDF.format(105),
+        {},
+    ),
+    "40-4040-Lite": (
+        "40",
+        40,
+        40,
+        6.608,
+        1.7860 * _KG_M,
+        9.3983,
+        9.3983,
+        _PDF.format(106),
+        {},
+    ),
+    "40-4080": (
+        "40",
+        40,
+        80,
+        15.332,
+        4.1464 * _KG_M,
+        97.6617,
+        25.2917,
+        _PDF.format(117),
+        {},
+    ),
+    "40-8080": (
+        "40",
+        80,
+        80,
+        23.573,
+        6.3762 * _KG_M,
+        171.6341,
+        171.6341,
+        _PDF.format(123),
+        {},
+    ),
+    "40-8080-Lite": (
+        "40",
+        80,
+        80,
+        20.260,
+        5.4675 * _KG_M,
+        137.7456,
+        137.7456,
+        _PDF.format(124),
+        {},
+    ),
+    "45-4545-Lite": (
+        "45",
+        45,
+        45,
+        5.167,
+        1.3976 * _KG_M,
+        9.2029,
+        9.2029,
+        _PDF.format(129),
+        {},
+    ),
+    "45-4590": (
+        "45",
+        45,
+        90,
+        12.615,
+        3.4109 * _KG_M,
+        104.2072,
+        25.2637,
+        _PDF.format(130),
+        {},
+    ),
 }
 
 # --------------------------------------------------------------- connectors
@@ -343,6 +444,11 @@ _PROFILES = {
 _INTERPRETED = (
     "the distributor table only gives letter dimensions (A, B, C…); read as "
     "this feature"
+)
+_GENERIC_EF = (
+    "generic end fastener (a socket head cap screw into the tapped centre bore, "
+    "the series' thread); our designation and typical ISO 4762 / ASME B18.3 "
+    "dimensions, not an 80/20 part number"
 )
 _CONNECTORS = [
     # ---- T-nuts --------------------------------------------------------
@@ -818,6 +924,61 @@ _CONNECTORS = [
         None,
         {},
     ),
+    # ---- end fasteners (generic: end tap + access hole) -----------------
+    (
+        "EF-10",
+        "end_fastener",
+        "10",
+        "1/4-20 x 1-1/2 in socket head end fastener (tap the end, access hole across)",
+        "1/4-20",
+        {
+            "head_diameter": 0.375,
+            "head_height": 0.250,
+            "length": 1.500,
+            "diameter": 0.250,
+            "access_hole": 0.406,
+            "clearance": 0.281,
+        },
+        "https://8020.net/1010.html",
+        0.012,
+        {"part_number": _GENERIC_EF, "dims": _GENERIC_EF},
+    ),
+    (
+        "EF-15",
+        "end_fastener",
+        "15",
+        "5/16-18 x 2-1/4 in socket head end fastener (tap the end, access hole across)",
+        "5/16-18",
+        {
+            "head_diameter": 0.469,
+            "head_height": 0.3125,
+            "length": 2.250,
+            "diameter": 0.3125,
+            "access_hole": 0.500,
+            "clearance": 0.344,
+        },
+        "https://8020.net/1515.html",
+        0.025,
+        {"part_number": _GENERIC_EF, "dims": _GENERIC_EF},
+    ),
+    (
+        "EF-40",
+        "end_fastener",
+        "40",
+        "M8 x 60 socket head end fastener (tap the end, access hole across)",
+        "M8",
+        {
+            "head_diameter": 13.0 / INCH,
+            "head_height": 8.0 / INCH,
+            "length": 60.0 / INCH,
+            "diameter": 8.0 / INCH,
+            "access_hole": 14.0 / INCH,
+            "clearance": 9.0 / INCH,
+        },
+        "https://8020.net/40-4040.html",
+        0.030,
+        {"part_number": _GENERIC_EF, "dims": _GENERIC_EF},
+    ),
     # ---- end caps (per profile) ----------------------------------------
     (
         "2015",
@@ -862,6 +1023,9 @@ _DEFAULTS = {
     ("screw", "10"): "3061",
     ("screw", "15"): "3111",
     ("screw", "40"): "ISO7380-M8x16",
+    ("end_fastener", "10"): "EF-10",
+    ("end_fastener", "15"): "EF-15",
+    ("end_fastener", "40"): "EF-40",
     ("anchor", "10"): "3395",
     ("anchor", "15"): "3360",
     ("corner_bracket", "10"): "4119",
@@ -878,10 +1042,46 @@ _DEFAULTS = {
     ("end_cap", "1010"): "2015",
     ("end_cap", "1020"): "2025",
     ("end_cap", "1515"): "2030",
+    ("end_cap", "1515-Lite"): "2030",  # sold as "1515 / 1515-LITE end cap"
 }
 
 # Aluminium density used to check catalog weight against area (6063 / 6005A).
 ALUMINIUM_DENSITY_KG_M3 = 2700.0
+
+
+_MEASURED_SLOT = (
+    "measured on 80/20's line drawing of the series' one-cell profile "
+    "(catalogs/c8020_sections.py): face to chamber floor on the slot axis / "
+    "widest chamber width"
+)
+
+
+def _measured_slot(series: SlotSeries, profiles) -> SlotSeries:
+    """Metric series: slot depth and undercut measured on the drawing of the
+    series' square one-cell profile (80/20 does not print them)."""
+    from dataclasses import replace
+
+    from ..section import measure_slot, traced_section
+
+    base = next(
+        p
+        for p in profiles.values()
+        if p.series == series.series
+        and abs(p.width - series.pitch) < 1e-6
+        and abs(p.height - series.pitch) < 1e-6
+    )
+    drawing = traced_section(base.drawing)
+    depth, undercut = measure_slot(drawing["outer"], base.height)
+    approx = {
+        k: v for k, v in series.approximated.items() if k not in ("depth", "undercut")
+    }
+    return replace(
+        series,
+        depth=round(depth, 3),
+        undercut=round(undercut, 3),
+        source=series.source + f" + measured: {SECTION_SOURCE} p. {drawing['page']}",
+        approximated=approx | {"measured": _MEASURED_SLOT},
+    )
 
 
 def _solve_depth(spec: ProfileSpec, series: SlotSeries) -> SlotSeries:
@@ -952,15 +1152,25 @@ def _build() -> Catalog:
                 + (f"{w:g} x {h:g} mm" if metric else f"{w:g} x {h:g} in")
                 + f", {sname} series"
             ),
-            source=src,
-            approximated=dict(approx),
+            source=src
+            + (
+                f" + measured section: 80/20 catalog {SECTION_SOURCE} p. {SECTIONS[pn]['page']}"
+                if pn in SECTIONS
+                else ""
+            ),
+            approximated={
+                k: v
+                for k, v in dict(approx).items()
+                if not (pn in SECTIONS and k == "section")
+            },
+            drawing=pn if pn in SECTIONS else None,
         )
+    profiles = mark_estimated_sections(
+        profiles, {k: v.pitch for k, v in series.items()}
+    )
     for name, s in list(series.items()):
         if s.depth == 0.0:
-            base = next(
-                p for p in profiles.values() if p.series == name and p.width == p.height
-            )
-            series[name] = _solve_depth(base, s)
+            series[name] = _measured_slot(s, profiles)
     connectors: dict[str, ConnectorSpec] = {}
     for pn, kind, sname, desc, thread, dims, src, weight_kg, approx in _CONNECTORS:
         conv = {
