@@ -1,7 +1,7 @@
 """Bundle cadbuildr.frames + cadbuildr.tslot sources into ONE foundation-only
 script for the Playground (which installs only foundation from PyPI).
 
-    python scripts/bundle_for_playground.py examples/tslot_showcase.py out.py
+    python scripts/bundle_for_playground.py cadbuildr/tslot/examples/showcase.py out.py
 
 Paste ``out.py`` into a Playground file and run it. Each library module is
 embedded as source and registered in ``sys.modules`` in dependency order.
@@ -10,7 +10,11 @@ embedded as source and registered in ``sys.modules`` in dependency order.
 import pathlib
 import sys
 
-root = pathlib.Path(__file__).resolve().parents[2]  # py/packages/cadbuildr
+import cadbuildr.frames as _frames  # installed (pip / uv) next to this repo
+
+TSLOT = pathlib.Path(__file__).resolve().parents[1]
+FRAMES = pathlib.Path(_frames.__file__).resolve().parents[2]
+roots = {"frames": FRAMES, "tslot": TSLOT}
 mods = [
     (
         "cadbuildr.frames",
@@ -49,12 +53,12 @@ out = [
 order = []
 for pkg, _, d, names in mods:
     for n in names:
-        src = (root / d / f"{n}.py").read_text()
+        top, _, rest = d.partition("/")
+        src = (roots[top] / rest / f"{n}.py").read_text()
         key = pkg if n == "__init__" else f"{pkg}.{n}"
         out.append(f"_SRC[{key!r}] = {src!r}")
         order.append((pkg, key))
-out.append(
-    """
+out.append("""
 def _pkg(name):
     if name not in sys.modules:
         m = types.ModuleType(name); m.__path__ = []; m.__package__ = name
@@ -72,8 +76,7 @@ for _pkgname, _key in ORDER:
         sys.modules[_key] = _m
         setattr(sys.modules[_pkgname], _key.rpartition(".")[2], _m)
     exec(compile(_SRC[_key], _key, "exec"), _m.__dict__)
-"""
-)
+""")
 out[-1] = out[-1].replace("ORDER", repr(order))
 scene = pathlib.Path(sys.argv[1]).read_text()
 pathlib.Path(sys.argv[2]).write_text("\n".join(out) + "\n\n# ---- scene ----\n" + scene)

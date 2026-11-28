@@ -10,6 +10,13 @@ face) gets, by ``joints``:
 - ``"corner_bracket"``: an inside corner bracket in each inner corner, with
   button-head screws and T-nuts in both members' slots.
 - ``"gusset"``: the gusseted version of the corner bracket.
+- ``"plate"``: joining plates on the outer faces of the joint plane (an L
+  plate at a corner, a T plate where the member runs through), a button
+  head screw + T-nut in every hole; faces already taken by another member
+  of the node are skipped.
+- ``"end_fastener"``: an end fastener: a socket head screw through an
+  access hole drilled across the through member into the butting member's
+  tapped end bore (machining listed in the BOM).
 - ``None``: no hardware (bare cut members).
 
 Exposed profile ends (free ends, and the ends of members running through
@@ -26,11 +33,19 @@ from cadbuildr.foundation import Circle, Extrusion, Point, Sketch
 from cadbuildr.frames import Connection, ConnectorRule, Junction, JunctionEnd, Placed
 
 from .catalog import Catalog, ConnectorSpec, get_catalog
-from .connectors import AnchorFastener, CornerBracket, EndCap, Screw, TNut
+from .connectors import (
+    AnchorFastener,
+    CornerBracket,
+    EndCap,
+    EndFastener,
+    JoiningPlate,
+    Screw,
+    TNut,
+)
 from .profile import TSlotProfile, add_tslot_anchors, cut_holes
 
-JointType = Literal["anchor", "corner_bracket", "gusset"]
-JOINT_TYPES = ("anchor", "corner_bracket", "gusset", None)
+JointType = Literal["anchor", "corner_bracket", "gusset", "plate", "end_fastener"]
+JOINT_TYPES = ("anchor", "corner_bracket", "gusset", "plate", "end_fastener", None)
 
 # Members within this angle of world +Z count as vertical (posts / legs),
 # and run through every node they meet by default.
@@ -215,6 +230,10 @@ class TSlotJoints(ConnectorRule):
         dirs = [_v(t.into)] if t.which else [aT, -aT]
         if self.joints == "anchor":
             self._anchor(junction, t, b, P, dirs[0], comps, mach)
+        elif self.joints == "plate":
+            self._plates(junction, t, b, comps)
+        elif self.joints == "end_fastener":
+            self._end_fastener(junction, t, b, P, comps, mach)
         else:
             for dT in dirs:
                 self._bracket(junction, t, b, P, dT, comps)
@@ -241,7 +260,7 @@ class TSlotJoints(ConnectorRule):
         screw_offset = face - (s.lip + s.depth) / 2
         X, Z = dB, z_dir
         Y = np.cross(Z, X)
-        fast = AnchorFastener(
+        fast = AnchorFastener.fitted(
             spec, face, screw_offset, tprof.series.lip, name=self._name("anchor")
         )
         comps.append(Placed(fast, _tf(P, X, Y, Z)))
@@ -348,3 +367,138 @@ class TSlotJoints(ConnectorRule):
                 )
             )
         self.records.append(rec)
+
+    # ------------------------------------------------------------ plates
+    def _plates(self, junction, t: JunctionEnd, b: JunctionEnd, comps) -> None:
+        tprof, bprof = _profile(t), _profile(b)
+        series = bprof.series.series
+        kind = "l_plate" if t.which is not None else "t_plate"
+        spec = self._default(kind, series)
+        screw = self._default("screw", series)
+        nut = self._default("tnut", series)
+        node = _v(junction.node)
+        dB = _v(b.into)
+        dT = _v(t.into) if t.which is not None else _v(t.basis[0])
+        n = np.cross(dT, dB)
+        n = n / np.linalg.norm(n)
+        W, L, th = spec.dims["width"], spec.dims["length"], spec.dims["thickness"]
+        others = [_v(e.into) for e in junction.butting if e is not b]
+        placed = 0
+        for side in (1.0, -1.0):
+            nn = side * n
+            if any(float(o @ nn) > 1 - 1e-6 for o in others):
+                continue  # another member of this node covers that face
+            ft, fb = _support(t, nn), _support(b, nn)
+            if abs(ft - fb) > 1e-6:
+                raise ValueError(
+                    f"{b.member.name} and {t.member.name} faces are not flush "
+                    f"({tprof.part_number} / {bprof.part_number}): a joining plate "
+                    "needs both faces in one plane (use joints='corner_bracket')"
+                )
+            if abs(2 * _support(t, dB) - W) > 1e-6 and kind == "t_plate":
+                raise ValueError(
+                    f"{spec.part_number} is for {W:.1f} mm profiles; "
+                    f"{t.member.name} is {2 * _support(t, dB):.1f} mm across"
+                )
+            face = node + nn * ft
+            if kind == "l_plate":
+                # the L's outer corner is where both members' outer edges
+                # meet; its arms run along the two members
+                X, Y = (dT, dB) if side > 0 else (dB, dT)
+                origin = face - dT * _support(b, -dT) - dB * _support(t, -dB)
+            else:
+                X = np.cross(dB, nn)  # bar along the through member
+                Y = dB  # stem into the butting member
+                origin = face
+            Z = np.cross(X, Y)
+            plate = JoiningPlate(spec).named(self._name(kind))
+            comps.append(Placed(plate, _tf(origin, X, Y, Z)))
+            parts = [plate]
+            for hx, hy in plate.hole_positions:
+                at = origin + X * hx + Y * hy
+                n_ = TNut(nut, bprof.series).named(self._name("tnut"))
+                sc = Screw(screw).named(self._name("screw"))
+                Xs = _v(t.basis[0]) if self._on(t, at, nn) else dB
+                Ys = np.cross(nn, Xs)
+                comps.append(Placed(n_, _tf(at, Xs, Ys, nn)))
+                comps.append(Placed(sc, _tf(at + nn * th, Xs, Ys, nn)))
+                parts += [n_, sc]
+            placed += 1
+            self.records.append(
+                JointRecord(
+                    junction.index,
+                    kind,
+                    t.member.index,
+                    b.member.index,
+                    parts,
+                    [],
+                    [
+                        (
+                            b.member.index,
+                            L - 2 * _support(t, dB),
+                            f"{spec.part_number} arm",
+                        )
+                    ],
+                )
+            )
+        if not placed:
+            raise ValueError(
+                f"no free face for a joining plate where {b.member.name} meets "
+                f"{t.member.name} (both faces are taken by other members)"
+            )
+
+    @staticmethod
+    def _on(t: JunctionEnd, point, normal) -> bool:
+        """Whether ``point`` (on a face plane) lies over member ``t``."""
+        rel = _v(point) - _v(t.member.node(t.which) if t.which else t.member.origin)
+        x, y, z = (_v(a) for a in t.basis)
+        half = max(_support(t, y), _support(t, z))
+        return abs(float(rel @ y)) <= half + 1e-6 and abs(float(rel @ z)) <= half + 1e-6
+
+    # ------------------------------------------------------ end fasteners
+    def _end_fastener(self, junction, t, b, P, comps, mach) -> None:
+        bprof, tprof = _profile(b), _profile(t)
+        if not any(
+            abs(u) < 1e-6 and abs(v) < 1e-6 for u, v in bprof.section.cell_centers()
+        ):
+            raise ValueError(
+                f"{b.member.name} ({bprof.part_number}) has no centre bore on its axis "
+                "to tap for an end fastener; use joints='corner_bracket' or 'plate'"
+            )
+        series = bprof.series.series
+        spec = self._default("end_fastener", series)
+        dB = _v(b.into)
+        depth = 2 * _support(t, -dB)  # through member across the joint
+        head_face = _v(P) - dB * depth  # far face of the through member
+        X = _v(t.basis[0])
+        Y = np.cross(dB, X)
+        fast = EndFastener(spec).named(self._name("end_fastener"))
+        comps.append(Placed(fast, _tf(head_face, X, Y, dB)))
+        access, clear = spec.dims["access_hole"], spec.dims["clearance"]
+
+        def access_hole(part, at=_v(P), d=dB):
+            # sketched on the far face, cut towards the butting member: the
+            # access hole through the far wall, the clearance hole through both
+            origin = part.local_point(tuple(at - d * depth))
+            z = part.local_dir(tuple(d))
+            plane = part.plane(origin, (1.0, 0.0, 0.0), tuple(z))
+            for diam, h1 in ((access, depth / 2), (clear, depth + 1.0)):
+                circle = Circle(Point(Sketch(plane), 0.0, 0.0), diam / 2)
+                part.add_operation(Extrusion(circle, h1, start=-1.0, cut=True))
+
+        mach.append((t, access_hole))
+        self.records.append(
+            JointRecord(
+                junction.index,
+                "end_fastener",
+                t.member.index,
+                b.member.index,
+                [fast],
+                [
+                    f"access hole {access:.1f} mm + {clear:.1f} mm clearance across "
+                    f"{tprof.part_number} for {spec.part_number}",
+                    f"tap {bprof.series.thread} in the end of {bprof.part_number}",
+                ],
+                [],
+            )
+        )

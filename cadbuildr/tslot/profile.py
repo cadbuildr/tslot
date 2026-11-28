@@ -8,6 +8,10 @@ one anchor per T-slot at its opening on the outer face, at the start of the
 material (``slot_top_0``, ``slot_right_1``…: +Z = outward face normal, +X
 = along the extrusion). ``slot_anchor(part, slot, at)`` slides one along.
 
+Interfaces: every slot anchor carries a ``TSlot(series, slot)`` (``slot`` =
+nominal opening in mm), the cut ends a ``PlaneFace``. A T-nut, a bracket
+face, a panel or another profile then joins with ``assembly.connect``.
+
 Extrusion local coordinates (also frame members'): +X along the
 extrusion, the profile's u (width) along +Y, v (height) along +Z.
 """
@@ -25,12 +29,27 @@ from cadbuildr.foundation import (
     StringParameter,
     make_anchor,
 )
+from cadbuildr.foundation.interfaces import PlaneFace, TSlot
+from cadbuildr.foundation.library import Color, Num, OneOf
+from cadbuildr.foundation.library import part as library_part
 from cadbuildr.frames.profiles import Profile
 
-from .catalog import Catalog, ProfileSpec, SlotSeries, get_catalog
+from .catalog import (
+    Catalog,
+    ProfileSpec,
+    SlotSeries,
+    all_profiles,
+    catalog_names,
+    get_catalog,
+)
 from .section import Slot, TSlotSection
 
 ALUMINIUM_COLOR = "#c3c8ce"  # clear anodised
+
+#: Every catalog's profile part numbers (the ``profile`` input's options).
+PROFILES = all_profiles()
+#: Registered catalog names.
+CATALOGS = catalog_names()
 
 
 def _polygon(sketch: Sketch, pts) -> Any:
@@ -41,9 +60,28 @@ def _polygon(sketch: Sketch, pts) -> Any:
     return pencil.close()
 
 
+def _other_catalog(part_number: str, preferred: Catalog) -> Catalog:
+    for name in catalog_names():
+        cat = get_catalog(name)
+        if str(part_number).strip() in cat.profiles:
+            return cat
+    key = str(part_number).strip()
+    for name in catalog_names():
+        cat = get_catalog(name)
+        if key in cat.series:
+            examples = [p.part_number for p in cat.profiles.values() if p.series == key]
+            raise ValueError(
+                f"{key!r} is a {cat.vendor} slot SERIES, not a profile: pass a profile "
+                f"part number such as {', '.join(examples[:4])}"
+            )
+    return preferred  # re-raises the preferred catalog's "unknown profile"
+
+
 class TSlotProfile(Profile):
     """A catalog T-slot cross-section, usable as a ``cadbuildr.frames``
-    profile. ``TSlotProfile("1010")``, ``TSlotProfile("40-4040")``.
+    profile. ``TSlotProfile("1010")``, ``TSlotProfile("40-4040")``,
+    ``TSlotProfile("B20-2040")`` (part numbers are unique across catalogs:
+    the one listing it is used when ``catalog`` does not).
 
     The outer outline (with the slots) is the frames ``outer``; the centre
     bores and internal hollows are cut by :func:`cut_holes` (``TSlotFrame``
@@ -51,8 +89,13 @@ class TSlotProfile(Profile):
 
     def __init__(self, part_number: str = "1010", catalog: str | Catalog = "8020"):
         cat = get_catalog(catalog) if isinstance(catalog, str) else catalog
+        try:
+            spec = cat.profile(part_number)
+        except ValueError:
+            cat = _other_catalog(part_number, cat)
+            spec = cat.profile(part_number)
         self.catalog = cat
-        self.spec: ProfileSpec = cat.profile(part_number)
+        self.spec: ProfileSpec = spec
         self.series: SlotSeries = cat.slot_series(self.spec.series)
         self.section = TSlotSection(self.spec, self.series)
 
@@ -79,8 +122,8 @@ class TSlotProfile(Profile):
         """Bores and internal hollows, each drawn on a fresh sketch from
         ``sketch_factory()`` (in the section's u / v)."""
         out = []
-        for u, v in self.section.cell_centers():
-            out.append(Circle(Point(sketch_factory(), u, v), self.section.bore_radius))
+        for u, v, r in self.section.bores():
+            out.append(Circle(Point(sketch_factory(), u, v), r))
         for cavity in self.section.cavities():
             out.append(_polygon(sketch_factory(), cavity))
         return out
@@ -94,12 +137,35 @@ class TSlotProfile(Profile):
         return self.section.slot(name)
 
     @property
+    def estimated_section(self) -> bool:
+        """True when the drawn section is an estimate (multi-cell hollows,
+        see ``spec.approximated["section"]``)."""
+        return "section" in self.spec.approximated and not self.section.traced
+
+    @property
     def weight_per_m(self) -> float:
         """Catalog weight, kg/m."""
         return self.spec.weight
 
     def __repr__(self) -> str:
         return f"TSlotProfile({self.part_number!r})"
+
+
+def slot_interface(profile: TSlotProfile) -> TSlot:
+    """The ``TSlot`` interface of a profile's slots: ``series`` = the slot
+    series, ``slot`` = the nominal opening in mm, which is what a T-nut's
+    ``TSlotNutSeat`` must match (stdlib's 6 mm ``TSlotNut`` fits the
+    ``20-2020`` and ``B20-*`` slots)."""
+    return TSlot(series=profile.series.series, slot=round(profile.series.opening, 2))
+
+
+def add_interface_once(part: Part, interface, anchor) -> None:
+    """``part.add_interface`` unless the anchor already carries one (a
+    frames member may come with its own end interfaces)."""
+    name = anchor if isinstance(anchor, str) else anchor.name.value
+    if any(i.anchor.name.value == name for i in getattr(part, "interfaces", [])):
+        return
+    part.add_interface(interface, anchor)
 
 
 def as_profile(
@@ -118,17 +184,22 @@ def cut_holes(part: Part, profile: TSlotProfile, x0: float, x1: float) -> None:
 
 
 def add_tslot_anchors(part: Part, profile: TSlotProfile, x0: float, x1: float) -> None:
-    """End, axis and per-slot anchors on a part built along +X from x0 to x1."""
+    """End, axis and per-slot anchors on a part built along +X from x0 to
+    x1, with their interfaces (``PlaneFace`` on the ends, ``TSlot`` on every
+    slot)."""
     part.add_anchor(make_anchor("end_a", (x0, 0.0, 0.0), z_axis=(-1.0, 0.0, 0.0)))
     part.add_anchor(make_anchor("end_b", (x1, 0.0, 0.0), z_axis=(1.0, 0.0, 0.0)))
     part.add_anchor(make_anchor("axis", (x0, 0.0, 0.0), z_axis=(1.0, 0.0, 0.0)))
+    add_interface_once(part, PlaneFace(name="profile_end"), "end_a")
+    add_interface_once(part, PlaneFace(name="profile_end"), "end_b")
+    iface = slot_interface(profile)
     for s in profile.slots:
         (u, v), (nu, nv) = s.center, s.normal
-        part.add_anchor(
-            make_anchor(
-                s.name, (x0, u, v), z_axis=(0.0, nu, nv), x_axis=(1.0, 0.0, 0.0)
-            )
+        anchor = make_anchor(
+            s.name, (x0, u, v), z_axis=(0.0, nu, nv), x_axis=(1.0, 0.0, 0.0)
         )
+        part.add_anchor(anchor)
+        add_interface_once(part, iface, anchor)
     part.tslot_profile = profile  # type: ignore[attr-defined]
     part.slot_names = [s.name for s in profile.slots]  # type: ignore[attr-defined]
 
@@ -146,16 +217,40 @@ def slot_anchor(part: Part, slot: str, at: float, name: str | None = None):
     )
 
 
+@library_part(
+    category="Profiles/Extrusions",
+    name="T-slot extrusion",
+    standard="80/20 · 20 mm / 6 mm slot",
+    description="A cut length of a catalog T-slot profile (80/20 inch and metric "
+    "series, generic 20 mm / 6 mm slot system) with slot and end anchors and "
+    "TSlot interfaces.",
+    featured=True,
+    configurations={
+        "1010 x 300": {"profile": "1010", "length": 300},
+        "1515 x 600": {"profile": "1515", "length": 600},
+        "20-2020 x 500": {"profile": "20-2020", "length": 500},
+        "B20-2040 x 400": {"profile": "B20-2040", "length": 400},
+    },
+)
 class TSlotExtrusion(Part):
     """A cut length of a catalog T-slot profile, along +X from 0 to
-    ``length`` (mm). ``TSlotExtrusion("1010", 300)``."""
+    ``length`` (mm). ``TSlotExtrusion("1010", 300)``.
+
+    Args:
+        profile: catalog part number (80/20 "1010", "1515", "40-4040"...,
+            generic 20 mm system "B20-2020"...).
+        length: cut length in mm.
+        catalog: catalog searched first (part numbers are unique, so the
+            catalog listing the profile is found either way).
+        color: paint colour.
+    """
 
     def __init__(
         self,
-        profile: str | TSlotProfile = "1010",
-        length: float = 300.0,
-        catalog: str | Catalog = "8020",
-        color: str | None = ALUMINIUM_COLOR,
+        profile: OneOf[PROFILES] = "1010",
+        length: Num(min=1, max=6000, step=1) = 300.0,
+        catalog: OneOf[CATALOGS] = "8020",
+        color: Color = ALUMINIUM_COLOR,
     ):
         super().__init__()
         if not length > 0:

@@ -105,13 +105,13 @@ def test_10_and_15_series_slot_dims_are_exact():
         assert s.opening == pytest.approx(opening * INCH)
         assert s.lip == pytest.approx(lip * INCH)
         assert prof.section.bore_radius * 2 == pytest.approx(bore * INCH)
-        # the outline's top-face neck is exactly the slot opening
-        pts = prof.section.outline
+        # the measured outline's neck (half a lip below the face) is the
+        # published opening, to drawing accuracy
+        from cadbuildr.tslot.section import _crossings
+
         H = prof.section.height / 2
-        neck = sorted(
-            u for u, v in pts if abs(v - H) < 1e-9 and abs(u) < s.undercut / 2
-        )
-        assert neck[-1] - neck[0] == pytest.approx(opening * INCH)
+        us = [abs(u) for u in _crossings(prof.section.outline, 1, H - lip * INCH / 2)]
+        assert 2 * min(us) == pytest.approx(opening * INCH, abs=0.2)
 
 
 def test_slots_per_profile():

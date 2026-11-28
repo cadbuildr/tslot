@@ -4,6 +4,8 @@ operations and panels, with totals."""
 
 from __future__ import annotations
 
+import csv
+import io
 from collections import OrderedDict
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -124,3 +126,145 @@ def format_bom(frame: "TSlotFrame") -> str:
     out.append(f"Connectors: {t['connectors']} pieces ({t['fasteners']} fasteners)")
     out.append(f"Weight (catalog values): {t['weight']:.2f} kg")
     return "\n".join(out)
+
+
+# ------------------------------------------------------------------ exports
+
+
+def _csv(rows: list[list[object]]) -> str:
+    buf = io.StringIO()
+    csv.writer(buf, lineterminator="\n").writerows(rows)
+    return buf.getvalue()
+
+
+def bom_csv(frame: "TSlotFrame") -> str:
+    """The BOM as CSV with a header row."""
+    out: list[list[object]] = [
+        [
+            "item",
+            "category",
+            "part_number",
+            "description",
+            "qty",
+            "cut_length_mm",
+            "weight_kg",
+        ]
+    ]
+    for r in bom_rows(frame):
+        out.append(
+            [
+                r.item,
+                r.category,
+                r.part_number or "",
+                r.description,
+                r.qty,
+                "" if r.cut_length is None else f"{r.cut_length:.1f}",
+                "" if r.weight is None else f"{r.weight:.3f}",
+            ]
+        )
+    return _csv(out)
+
+
+def cut_list_csv(frame: "TSlotFrame") -> str:
+    """Saw list as CSV: profile, length (mm, in), qty, end cuts."""
+    out: list[list[object]] = [["profile", "length_mm", "length_in", "qty", "ends"]]
+    for r in frame.cut_list():
+        out.append(
+            [
+                r.profile,
+                f"{r.length:.1f}",
+                f"{r.length / INCH:.3f}",
+                r.count,
+                " / ".join(getattr(r, "end_cuts", ()) or ()),
+            ]
+        )
+    return _csv(out)
+
+
+@dataclass(frozen=True)
+class QuoteLine:
+    """One priced BOM line (``unit``: ``each`` or ``m`` of extrusion)."""
+
+    part_number: str | None
+    description: str
+    qty: int
+    unit: str
+    amount: float
+    unit_price: float | None
+    total: float | None
+
+
+@dataclass(frozen=True)
+class Quote:
+    """A cost estimate from a user-supplied price list."""
+
+    lines: tuple[QuoteLine, ...]
+    cut_fee_total: float
+    currency: str
+
+    @property
+    def missing(self) -> list[str]:
+        """Part numbers (or descriptions) with no price."""
+        return [
+            ln.part_number or ln.description
+            for ln in self.lines
+            if ln.unit_price is None
+        ]
+
+    @property
+    def total(self) -> float:
+        priced = sum(ln.total for ln in self.lines if ln.total is not None)
+        return priced + self.cut_fee_total
+
+    def table(self) -> str:
+        rows = [("Qty", "Part #", "Description", "Unit price", "Total")]
+        for ln in self.lines:
+            amount = f"{ln.amount:.3f} m" if ln.unit == "m" else str(ln.qty)
+            rows.append(
+                (
+                    amount,
+                    ln.part_number or "-",
+                    ln.description,
+                    "-" if ln.unit_price is None else f"{ln.unit_price:.2f}/{ln.unit}",
+                    "-" if ln.total is None else f"{ln.total:.2f}",
+                )
+            )
+        widths = [max(len(r[c]) for r in rows) for c in range(5)]
+        out = ["  ".join(c.ljust(w) for c, w in zip(r, widths)).rstrip() for r in rows]
+        out.insert(1, "  ".join("-" * w for w in widths))
+        if self.cut_fee_total:
+            out.append(f"Cutting: {self.cut_fee_total:.2f}")
+        out.append(f"Total: {self.total:.2f} {self.currency}")
+        if self.missing:
+            out.append("No price for: " + ", ".join(self.missing))
+        return "\n".join(out)
+
+
+def quote(
+    frame: "TSlotFrame", prices: dict, cut_fee: float = 0.0, currency: str = "USD"
+) -> Quote:
+    """Price the BOM with ``prices`` (part number -> unit price; extrusions:
+    price per metre; rows without a part number (panels, machining) are
+    looked up by their description)."""
+    lines: list[QuoteLine] = []
+    pieces = 0
+    for r in bom_rows(frame):
+        if r.category == "extrusion":
+            metres = (r.cut_length or 0.0) * r.qty / 1000.0
+            pieces += r.qty
+            price = prices.get(r.part_number)
+            total = None if price is None else price * metres
+            lines.append(
+                QuoteLine(
+                    r.part_number, r.description, r.qty, "m", metres, price, total
+                )
+            )
+            continue
+        price = prices.get(r.part_number or r.description)
+        total = None if price is None else price * r.qty
+        lines.append(
+            QuoteLine(
+                r.part_number, r.description, r.qty, "each", float(r.qty), price, total
+            )
+        )
+    return Quote(tuple(lines), cut_fee * pieces, currency)
