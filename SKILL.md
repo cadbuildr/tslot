@@ -1,6 +1,6 @@
 ---
 name: cadbuildr-tslot
-description: How to build aluminium T-slot (80/20, 2020 / 20 mm system) frames with cadbuildr.tslot — box / table / rectangle frames, TSlotFrame on a skeleton, catalog profiles and connector part numbers, feet / casters, doors, projects, TSlot interfaces + connect, BOM / CSV / quote, check() and the errors it raises.
+description: How to build aluminium T-slot frames (80/20, Bosch Rexroth, item, generic 2020) with cadbuildr.tslot — box / table / rectangle frames, TSlotFrame on a skeleton, vendor profiles and connector part numbers, feet / casters, infill panels and doors, linear bearings / slides, projects, TSlot interfaces + connect, BOM / CSV / quote, stock cut plans with kerf, problems() / check() and the errors they raise.
 ---
 
 # cadbuildr-tslot
@@ -30,7 +30,7 @@ from cadbuildr import tslot
 2. **A whole project** — `tslot.Workbench(1500, 750, 900, series="1515")`,
    `tslot.Enclosure(500, 500, 550, series="B20-2020", door_angle=30)` (door on
    a revolute joint), `tslot.PrinterFrame(400, 400, 450, gantry_height=380)`.
-   `project.bom_table()`, `project.check()`, `project.main_frame`.
+   `project.bom_table()`, `project.problems()`, `project.main_frame`.
 3. **Any other shape** — `tslot.TSlotFrame(skeleton, profile="1010",
    joints="corner_bracket")` with a `cadbuildr.frames` skeleton
    (`Line3D`, `rectangle`, `polyline`, `box_edges`) on the profiles' CENTRE
@@ -48,9 +48,26 @@ from that profile's catalog:
 - 80/20 (`"8020"`): `1010 1020 1030 2020` (10 series, inch), `1515 1530
   1545 3030` (15 series), `20-2020 20-2040 25-2525 30-3030 40-4040 45-4545`
   (metric). 80/20's `"2020"` is 2 x 2 INCH.
+  Light / multi-cell: `1515-Lite 1530-Lite 30-3060 30-6060 40-4040-Lite
+  40-4080 40-8080 40-8080-Lite 45-4545-Lite 45-4590`.
+- Bosch Rexroth (`catalog="bosch"`, Bosch material numbers): `3842990720`
+  30x30 N8, `3842992457` 30x60, `3842993120` 40x40L N10, `3842993130` 40x80L,
+  `3842992425` 45x45L, `3842990520` 45x45, `3842992432` 45x90L, `3842990300`
+  45x90, `3842992415` 90x90L. Joints: `"corner_bracket"` / `"gusset"` (Bosch
+  bracket sets) or `None`.
+- item (`catalog="item"`, article numbers): Line 5 `0.0.370.03` (20x20),
+  `0.0.370.04` (20x40); Line 6 `0.0.419.01` (30x30), `0.0.419.06` (light),
+  `0.0.419.02` (30x60); Line 8 `0.0.026.03` (40x40), `0.0.026.33` (light),
+  `0.0.026.04` (40x80), `0.0.026.34` (light). Joints: `"corner_bracket"`
+  (Line 6 / 8 angle bracket sets) or `"end_fastener"` (Standard-Fastening
+  Sets, all lines).
 - Generic 20 mm / 6 mm slot (`"b20"`, the 3D-printer / CNC "2020" world):
   `B20-2020 B20-2040 B20-2060 B20-2080 B20-4040 B20-4080`. Brackets only
   (no anchor fasteners): use `joints="corner_bracket"` or `"gusset"`.
+- Pass `catalog=` with a vendor part number (`tslot.table(..., series=
+  "0.0.026.03", catalog="item")`); part numbers are unique, so it is found
+  either way. Multi-cell profiles work in `TSlotFrame` / `rectangle_frame`;
+  in `box` / `table` their posts land between slots (ValueError).
 `tslot.all_profiles()` lists them all.
 
 `joints=`: `"anchor"` (hidden anchor fastener + counterbore machining),
@@ -58,7 +75,7 @@ from that profile's catalog:
 outer faces; needs a catalog plate: 10 / 15 series), `"end_fastener"`
 (screw through an access hole into the tapped end; single-cell butting
 profiles only), or `None`. Two end fasteners into one post at the same node
-collide: `check()` reports it, use brackets / plates there. Metric 80/20 series have no
+collide: `problems()` reports it, use brackets / plates there. Metric 80/20 series have no
 anchor / 2-hole bracket: use `"gusset"` on 40-4040 or `None`.
 
 ## Results
@@ -70,15 +87,20 @@ print(frame.cut_list_table())
 csv_text = frame.bom_csv()  # also frame.cut_list_csv()
 q = frame.quote({"1010": 12.0, "4119": 4.5}, cut_fee=1.0)  # YOUR prices; extrusions per metre
 print(q.table(), q.missing)
-assert frame.check() == []  # or frame.check(strict=True)
-frame.check(load=500)       # + "deflection" problems (N per horizontal member, or {idx: N})
+assert frame.problems() == []  # or frame.problems(strict=True)
+frame.problems(load=500)       # + "deflection" problems (N per horizontal member, or {idx: N})
+frame.check()                  # foundation's check: interface issues + tslot.<kind> issues
+plan = frame.stock_plan(kerf=3.0)   # nest members into the catalog's bars
+print(plan.table(), plan.n_bars, plan.utilization)
+tslot.nest([1200, 800, 800], stock=6000, kerf=3)   # any list of lengths
 r = frame.deflection(3, 500, case="uniform")   # r.deflection, r.allowed, r.ok
 tslot.deflection("1020", span=1000, load=300)  # mm; tslot.max_load(profile, span)
 show(frame)
 ```
 
-Call `frame.check()` BEFORE adding the frame to another assembly (projects
-do it for you and `project.check()` returns the result).
+Call `frame.problems()` BEFORE adding the frame to another assembly
+(projects do it for you and `project.problems()` returns the result).
+Never override `check()` in your own parts: add a `__checks__` hook.
 
 ## Rules (the code enforces them)
 
@@ -87,7 +109,7 @@ do it for you and `project.check()` returns the result).
   ±12.7 mm): otherwise `ValueError: ... lands between the slots of ...`.
 - One-liner sizes must exceed twice the profile size.
 - Unknown part numbers / sizes raise `ValueError` listing the valid ones.
-- `check()` problems: `length` (member too short for its counterbores /
+- `problems()`: `length` (member too short for its counterbores /
   bracket legs), `fit` (nut / screw too big for the slot, foot stem thread
   not the profile's end tap), `interference` (hardware collisions, e.g. a
   panel on capped leg tops — use `table(top_thickness=...)`, which leaves the
@@ -136,3 +158,17 @@ slot, world_point)` slides it level with a point.
 - `frame.add_feet("leveling")` / `add_feet("caster", wheel="75")` — one per
   downward post end, threaded to the profile's end tap. With the one-liners,
   pass `feet=` (the bottom ends are then left uncapped).
+
+## Panels in the slots, doors, linear motion
+
+- `tslot.InfillPanel(profile, width, height, thickness=None, material=
+  "polycarbonate")` — visible opening + the series' allowance (80/20: 0.5 in
+  for 10 series … 24 mm for 45); a sheet thicker than the slot opening raises
+  `PanelFitError`. `tslot.panel_allowance(pn)`, `tslot.max_panel_thickness(pn)`.
+- `tslot.TSlotDoor(profile, width, height, material=, handle="120")` — door
+  leaf of any catalog: rectangle frame + infill panel + handle.
+- `tslot.LinearBearing("6425" | "6525" | "40-6825")` — 80/20 3-slot double
+  flange bearing (10 / 15 / 40 series); `check_fit(profile)` raises
+  `BearingFitError` for another series or a face wider than one cell.
+- `tslot.LinearSlide(profile, length, position)` — rail + bearing on a
+  `SliderJoint` (z = travel), limited to the rail; `slide.travel`.

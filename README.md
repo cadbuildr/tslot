@@ -2,17 +2,18 @@
 
 ## Summary
 
-T-slot aluminium framing on CADbuildr foundation + `cadbuildr-frames`: catalog profiles (80/20,
-generic 20 mm / 6 mm slot), connectors with part numbers, parametric boxes / tables / doors,
-feet, projects, TSlot interfaces, BOM, CSV / quote export and checks.
+T-slot aluminium framing on CADbuildr foundation + `cadbuildr-frames`: 80/20, Bosch Rexroth
+and item profiles with sections traced from the vendors' drawings, connectors with vendor part
+numbers, boxes / tables / doors, infill panels, linear bearings, feet, projects, TSlot
+interfaces, BOM, kerf-aware stock cut plans, CSV / quote export and checks.
 
 ## Tags
 
-cad, python, t-slot, 8020, 2020, aluminium-extrusion, framing, frames, connectors, interfaces, bom, catalog, library
+cad, python, t-slot, 8020, bosch-rexroth, item, 2020, aluminium-extrusion, framing, frames, connectors, interfaces, bom, cut-list, linear-bearing, catalog, library
 
 ## Status
 
-yellow: library configurables + interfaces shipped; more catalogs and connector families planned
+yellow: 4 catalogs, traced sections, doors, linear bearings, cut plans; Misumi / V-slot next
 
 ## Guidelines
 
@@ -24,14 +25,16 @@ yellow: library configurables + interfaces shipped; more catalogs and connector 
 - Every insertable part / assembly is `@part` / `@assembly` with typed inputs and an `Args:` doc.
 - Slots carry `TSlot(series, slot)` interfaces; mating parts get the matching interface type.
 - Place with anchors + joints (`RigidJoint`, `RevoluteJoint`, `connect`), not hand-written tf.
-- Fail loudly with `ValueError` naming the member / part number; `check()` lists the rest.
+- Fail loudly with a named `ValueError` subclass; `problems()` / `__checks__` list the rest.
+- Never override `check()`: frame findings reach foundation's check through `__checks__`.
 - No vendor CAD, drawings or prices ship with the library; `quote()` takes your price list.
 
 ## Dependencies
 
 ### Upstream
 
-- (none)
+- `cadbuildr-foundation` (>=0.3.0,<0.4.0): parts, assemblies, interfaces, `__checks__`.
+- `cadbuildr-frames` (>=0.3.0,<0.4.0): skeleton layout, butt joints, cut lists.
 
 ### Downstream
 
@@ -42,7 +45,11 @@ yellow: library configurables + interfaces shipped; more catalogs and connector 
 - Python 3.10+, `cadbuildr-foundation>=0.3.0,<0.4.0`, `cadbuildr-frames>=0.3.0,<0.4.0`.
 - Agent skill: `SKILL.md`.
 
-## Usage
+## Quickstart
+
+```bash
+pip install cadbuildr-tslot   # or: uv add cadbuildr-tslot
+```
 
 ```python
 from cadbuildr import tslot
@@ -50,12 +57,30 @@ from cadbuildr.foundation import show
 
 table = tslot.table(800, 500, 750, series="1010", feet="leveling")
 print(table.bom_table())
-print(table.check())        # [] = OK
+print(table.problems())     # [] = OK (table.check(): + foundation interface checks)
+print(table.stock_plan(kerf=3.2).table())   # 242 in bars, kerf per cut
 show(table)
 
-box = tslot.box(600, 400, 300, series="1515", joints="anchor")
-cube = tslot.box(400, 400, 400, series="B20-2020", joints="corner_bracket")
+bench = tslot.table(1200, 600, 850, series="0.0.026.03", catalog="item")   # item Line 8
+cube = tslot.box(450, 450, 450, series="3842992425", catalog="bosch", joints="corner_bracket")
+door = tslot.TSlotDoor("40-4040", 600, 900, material="acrylic")
+slide = tslot.LinearSlide("1530", 1000, position=400)
 ```
+
+## Catalogue
+
+| Catalog | Series (slot) | Profiles (part numbers) | Hardware | Source |
+|---|---|---|---|---|
+| `8020` | 10, 15 (fractional); 20, 25, 30 (8), 40 (8), 45 (10) | 1010 … 3030, 1515-Lite, 1530-Lite, 20-2020 … 45-4545, 30-3060, 30-6060, 40-4040-Lite, 40-4080, 40-8080(-Lite), 45-4545-Lite, 45-4590 | T-nuts, screws, anchors, brackets, plates, end caps, linear bearings 6425 / 6525 / 40-6825 | [80/20 catalog PDF](https://downloads.8020.net/downloads/misc/download/id/374) |
+| `bosch` | B30-N8, B40-N10, B45-N10 | 3842990720 (30x30), 3842992457 (30x60), 3842993120 (40x40L), 3842993130 (40x80L), 3842992425 (45x45L), 3842990520 (45x45), 3842992432 (45x90L), 3842990300 (45x90), 3842992415 (90x90L) | T-nuts 3842501753 / 3842530287, bracket sets 3842523528 / 3842529383 / 3842523561, DIN 7984 screws, cover caps | [MGE 14.0](https://docs.rs-online.com/4b0e/A700000009494056.pdf) |
+| `item` | L5 (5), L6 (6.2), L8 (8) | 0.0.370.03 / .04 (Line 5), 0.0.419.01 / .06 / .02 (Line 6), 0.0.026.03 / .33 / .04 / .34 (Line 8) | T-Slot Nuts 0.0.370.01 / 0.0.419.40 / 0.0.026.18, Angle Bracket Sets 0.0.419.67 / 0.0.411.15, Standard-Fastening Sets, caps | item data sheets (`DOK_PROD_<id>` on cdn.item24.com) |
+| `b20` | B20 (6), generic | B20-2020 … B20-4080 | M5 T-nut / screw, brackets, end caps | generic (labelled estimates) |
+
+Slots that really match share one interface: `TSlot(slot=8)` on 80/20 30 / 40 series, Bosch N8 and
+item Line 8; `TSlot(slot=10)` on 80/20 45 series and Bosch N10. `frame.problems()` checks any
+catalog's T-nut against the actual chamber (`nut_fits`).
+
+## Usage
 
 All sizes are OUTER dimensions in mm (X width, Y depth, Z height, standing on
 z = 0, feet not included). Posts / legs run the full height, rails are cut to
@@ -71,6 +96,9 @@ fit between them.
 | `tslot.extrusion("1515", 600)` / `TSlotExtrusion` | one cut length with slot anchors + interfaces |
 | `tslot.part("4119")`, `TNut`, `Screw`, `CornerBracket`, `JoiningPlate`, `EndCap`, `AnchorFastener` | one connector by part number |
 | `LevelingFoot`, `Caster`, `DoorHandle` (envelopes), `Hinge` (assembly, `angle`), `Panel` | accessories (generic sizes) |
+| `InfillPanel(profile, w, h, thickness, material)`, `TSlotDoor(profile, w, h)` | panel in the slots (series allowance), door leaf |
+| `LinearBearing("6425")`, `LinearSlide(profile, length, position)` | slot-riding bearing, rail + bearing on a `SliderJoint` |
+| `frame.stock_plan(kerf=3)`, `tslot.nest(lengths, stock, kerf)` | cut plan in stock bars |
 | `tslot.profiles()`, `tslot.all_profiles()`, `tslot.find_catalog(pn)` | catalog lookups |
 
 `joints`: `"anchor"` (anchor fastener + counterbore machining),
@@ -114,12 +142,16 @@ asm.connect(tslot.TNut("3382").interface("seat"), rail.interface("slot_top_0"), 
 - `bom()`, `bom_table()`, `bom_csv()`, `cut_list_csv()`, `tslot.totals(frame)`.
 - `quote(prices, cut_fee=0)`: a `Quote` from your price list (extrusions per metre).
 - `deflection(member, load_N, case="uniform")` -> `MemberDeflection` (simply supported
-  beam, E = 68.9 GPa, catalog I or the integrated section); `check(load=N | {idx: N})`
+  beam, E = 68.9 GPa, catalog I or the integrated section); `problems(load=N | {idx: N})`
   adds `deflection` problems beyond span / 360 (`limit=`). Module helpers:
   `tslot.deflection(profile, span, load)`, `tslot.max_load(...)`, `tslot.section_inertia(...)`.
-- `check(exact=False, strict=False)` -> `Problem`s: `length`, `fit` (nuts, screws,
-  feet threads), `interference`, `catalog`, `deflection`. Check a frame before adding it to
-  another assembly.
+- `problems(exact=False, strict=False, load=None)` -> `Problem`s: `length`, `fit` (nuts,
+  screws, feet threads), `interference`, `catalog`, `deflection`. `check()` is foundation's
+  (interface issues + these as `tslot.<kind>` issues through `__checks__`).
+- `stock_plan(stock=None, kerf=3.0, trim=0.0)` -> `CutPlan`: members nested into the
+  catalog's stock bars (242 in / 6.050 m 80/20, 6070 mm Bosch, 6000 mm item), first-fit
+  decreasing, a kerf per cut; `table()`, `csv()`, `n_bars`, `offcut`, `utilization`.
+  `tslot.nest(lengths, stock, kerf, trim)` for any list.
 - `add_panel(face, thickness)`, `add_feet("leveling" | "caster")`.
 - `slot_anchor(member, slot, at)`, `slot_facing(member, direction)`,
   `slot_anchor_at(member, slot, world_point)`, `downward_ends()`.
@@ -185,10 +217,27 @@ extrusion (stdlib's `AluExtrusion` convention).
   tapped holes at the tap drill).
 - Envelopes (keep-out bodies, named so): `LevelingFoot`, `Caster`, `DoorHandle`.
 
+### Nov-27 wave: vendors, light / multi-cell sections, motion, panels, cut plans
+
+- Sections traced from the vendors' vector drawings by `scripts/measure_sections.py`
+  (`catalogs/{c8020,bosch,item}_sections.py`; PDFs never committed). Tests check traced
+  A / Ix / Iy against the printed values (within 3.5 %; Bosch 45x45L 7 %: Bosch prints 2
+  digits) and the traced slot neck / depth / lip against the printed slot dimensions.
+- Bosch / item slot chambers (`undercut`, `bottom`) are measured on the traced one-cell
+  drawing (`catalogs/_measured.py`); openings, lips, depths and bores are the printed values.
+- Estimated (labelled in each row): Bosch bracket hole positions / wall (drawing dims read as
+  features), cover cap thickness, the twist-in nut chamfer; item nut dome height, bracket wall
+  and clearance hole, Standard-Fastening access bore; panel allowance for Bosch / item
+  (2 x (depth - 1.5 mm)); panel densities; linear-bearing pad tongue.
+- 40-4080-Lite, 45-9090, Bosch 80x80L and item 80x80 did not trace cleanly (overlapping
+  paths): left out until they do (a parametric section missed their area by > 15 %).
+
 ## Not supported (yet)
 
-- Misumi / Bosch Rexroth / item catalogs, V-slot wheels and gantry plates.
-- Linear bearings and slides, pivot joints, panel retainers.
+- Misumi catalog, V-slot wheels and gantry plates; Bosch / item linear guides.
+- Pivot joints, panel retainers / gaskets.
+- Multi-cell profiles in `box` / `table` (posts land between slots: use `TSlotFrame` with
+  your own skeleton, or `rectangle_frame`).
 - 45-degree / non-perpendicular joints; members off a slot line.
 - `TSlotFrame` in the viewer (its skeleton has no widget yet).
 
