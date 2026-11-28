@@ -1,10 +1,13 @@
 """T-slot aluminium framing on CADbuildr foundation + frames.
 
 Catalog-driven (``"8020"``: 80/20 Inc. fractional 10 / 15 series and metric
-20-45 series; ``"b20"``: the generic 20 mm / 6 mm slot system): real T-slot
-sections, connectors with part numbers, butt-jointed frames with anchor
-fasteners or corner brackets, end caps, feet / casters, doors, a bill of
-materials, CSV / quote export and checks.
+20-45 series, standard and Lite; ``"bosch"``: Bosch Rexroth 30 / 40 / 45 mm
+strut profiles; ``"item"``: item Line 5 / 6 / 8; ``"b20"``: the generic
+20 mm / 6 mm slot system): sections traced from the vendors' drawings,
+connectors with part numbers, butt-jointed frames with anchor fasteners or
+corner brackets, end caps, feet / casters, infill panels and doors, linear
+bearings, a bill of materials, a kerf-aware stock cut plan, CSV / quote
+export and checks (``frame.problems()``, foundation ``check()``).
 
     from cadbuildr import tslot
     frame = tslot.table(800, 500, 750, series="1010")
@@ -16,6 +19,7 @@ Every part / assembly is a library configurable (``@part`` / ``@assembly``):
 
 from .accessories import Caster, DoorHandle, Hinge, LevelingFoot
 from .bom import BomRow, Quote, QuoteLine, totals
+from .cutting import STOCK_LENGTHS, Bar, CutPlan, CutPlanError, nest
 from .builders import (
     TSlotBox,
     TSlotRectangle,
@@ -47,6 +51,14 @@ from .connectors import (
     connector_spec,
 )
 from .frame import FrameCheckError, Panel, Problem, TSlotFrame
+from .motion import BearingFitError, LinearBearing, LinearSlide
+from .panels import (
+    InfillPanel,
+    PanelFitError,
+    TSlotDoor,
+    max_panel_thickness,
+    panel_allowance,
+)
 from .joints import JOINT_TYPES, TSlotJoints, find_slot
 from .profile import (
     TSlot2020,
@@ -97,7 +109,16 @@ TOOLBAR = {
             "label": "Caps, feet & panels",
             "items": ["EndCap", "LevelingFoot", "Caster", "Panel"],
         },
-        {"id": "doors", "label": "Doors", "items": ["Hinge", "DoorHandle"]},
+        {
+            "id": "doors",
+            "label": "Panels & doors",
+            "items": ["InfillPanel", "TSlotDoor", "Hinge", "DoorHandle"],
+        },
+        {
+            "id": "motion",
+            "label": "Linear motion",
+            "items": ["LinearBearing", "LinearSlide"],
+        },
         {
             "id": "projects",
             "label": "Projects",
@@ -121,7 +142,7 @@ def part(part_number: str, catalog: str = "8020"):
     kind = spec.kind
     if kind.endswith("tnut"):
         return TNut(spec.part_number, catalog)
-    if kind == "screw":
+    if kind in ("screw", "cap_screw"):
         return Screw(spec.part_number, catalog)
     if "bracket" in kind:
         return CornerBracket(spec.part_number, catalog)
@@ -195,4 +216,17 @@ __all__ = [
     "slot_interface",
     "table",
     "totals",
+    "Bar",
+    "BearingFitError",
+    "CutPlan",
+    "CutPlanError",
+    "InfillPanel",
+    "LinearBearing",
+    "LinearSlide",
+    "PanelFitError",
+    "STOCK_LENGTHS",
+    "TSlotDoor",
+    "max_panel_thickness",
+    "nest",
+    "panel_allowance",
 ]

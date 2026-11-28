@@ -35,7 +35,7 @@ def fixture() -> Assembly:
 def scene() -> Assembly:
     enc, bench, fix = enclosure(), workbench(), fixture()
     print(enc.bom_table())
-    print("check:", enc.check() or "OK")
+    print("check:", enc.problems() or "OK")
     q = bench.main_frame.quote(PRICES, cut_fee=2.0)
     print(q.table())
     print(bench.main_frame.cut_list_csv())

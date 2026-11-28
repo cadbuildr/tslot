@@ -108,7 +108,7 @@ def find_slot(end: JunctionEnd, normal, point):
 
 @dataclass
 class JointRecord:
-    """What was put at one butt joint / end (for the BOM and check())."""
+    """What was put at one butt joint / end (for the BOM and problems())."""
 
     junction: int
     kind: str  # anchor | corner_bracket | gusset | end_cap

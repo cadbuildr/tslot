@@ -18,7 +18,7 @@ def frames():
 
 def report(frame) -> str:
     """BOM + check result (check a frame before it joins another assembly)."""
-    problems = frame.check()
+    problems = frame.problems()
     return f"{frame.bom_table()}\ncheck: {problems or 'OK'}"
 
 

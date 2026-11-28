@@ -37,7 +37,7 @@ PANEL_FACES = ("top", "bottom", "front", "back", "left", "right")
 
 @dataclass(frozen=True)
 class Problem:
-    """One finding of ``TSlotFrame.check()``."""
+    """One finding of ``TSlotFrame.problems()``."""
 
     kind: str  # length | fit | interference | catalog | deflection
     message: str
@@ -50,6 +50,18 @@ class FrameCheckError(ValueError):
     def __init__(self, problems: Sequence[Problem]):
         self.problems = list(problems)
         super().__init__("\n".join(str(p) for p in self.problems))
+
+
+ERROR_KINDS = ("length", "fit", "interference")
+
+
+def problem_issue(p: "Problem") -> dict:
+    """A :class:`Problem` as a foundation check issue."""
+    return {
+        "severity": "error" if p.kind in ERROR_KINDS else "warning",
+        "code": f"tslot.{p.kind}",
+        "message": p.message,
+    }
 
 
 @library_part(
@@ -120,7 +132,7 @@ class TSlotFrame(Frame):
       through, the others are trimmed to their faces.
     - ``end_caps``: catalog end caps on every exposed profile end.
 
-    ``frame.bom()`` / ``bom_table()`` list what to order; ``frame.check()``
+    ``frame.bom()`` / ``bom_table()`` list what to order; ``frame.problems()``
     reports members too short for their connectors, nuts that do not fit
     their slots and colliding hardware.
     """
@@ -344,6 +356,18 @@ class TSlotFrame(Frame):
         cut length mm, weight kg): paste into a spreadsheet / order form."""
         return bom_csv(self)
 
+    def stock_plan(
+        self, stock: float | None = None, kerf: float = 3.0, trim: float = 0.0
+    ):
+        """Nest the cut members into stock bars per profile (first-fit
+        decreasing, ``kerf`` mm per cut, ``trim`` squared off each bar;
+        ``stock`` defaults to the catalog's bar: 242 in / 6.050 m for 80/20,
+        6070 mm Bosch, 6000 mm item). Returns a ``CutPlan`` (``bars``,
+        ``n_bars``, ``offcut``, ``utilization``, ``table()``, ``csv()``)."""
+        from .cutting import frame_stock_plan
+
+        return frame_stock_plan(self, stock, kerf, trim)
+
     def cut_list_csv(self) -> str:
         """Saw list as CSV: profile, cut length (mm and in), qty, machining
         per piece."""
@@ -362,15 +386,19 @@ class TSlotFrame(Frame):
         ``total``, ``missing`` part numbers, ``table()``)."""
         return quote(self, prices or {}, cut_fee, currency)
 
-    def assembly_check(self, interference: bool = False):
-        """foundation's interface / constraint check of the assembly
-        (``Assembly.check``), next to this frame's own :meth:`check`."""
-        from cadbuildr.foundation.interfaces import check_assembly
+    # -------------------------------------------------------------- checks
+    def __checks__(self):
+        """foundation's check hook: this frame's :meth:`problems` as check
+        issues (``tslot.length`` / ``fit`` / ``interference`` are errors,
+        ``tslot.catalog`` / ``deflection`` warnings). ``frame.check()`` (and
+        the viewer's Check panel) adds foundation's interface checks."""
+        try:
+            found = self.problems()
+        except Exception:  # noqa: BLE001 - re-parented frame: use the build-time result
+            found = list(getattr(self, "_problems_cache", None) or [])
+        return [problem_issue(p) for p in found]
 
-        return check_assembly(self, interference=interference)
-
-    # -------------------------------------------------------------- check
-    def check(
+    def problems(
         self,
         exact: bool = False,
         strict: bool = False,
@@ -393,7 +421,8 @@ class TSlotFrame(Frame):
           ``"center"`` or ``"cantilever"``), see :meth:`deflection`.
 
         Returns the problems (empty = OK); ``strict=True`` raises
-        ``FrameCheckError`` instead.
+        ``FrameCheckError`` instead. (``frame.check()`` is foundation's
+        check: interface issues plus these, through ``__checks__``.)
         """
         problems: list[Problem] = []
         rule = self.joint_rule
@@ -444,6 +473,8 @@ class TSlotFrame(Frame):
             problems += self._deflection_problems(load, case, limit)
         # de-duplicate, keep order
         unique = list(OrderedDict((str(p), p) for p in problems).values())
+        if not exact and load is None and limit == DEFAULT_LIMIT:
+            self._problems_cache = list(unique)
         if strict and unique:
             raise FrameCheckError(unique)
         return unique
@@ -509,6 +540,24 @@ class TSlotFrame(Frame):
         # always sits inside a member's bounding box, so in box mode only
         # hardware-vs-hardware and panel overlaps are meaningful
         if not exact:
+            # T-nuts / screws of different bracket joints in one member sit
+            # in different slots (a corner's brackets land on different
+            # faces); their boxes may overlap in the core, the solids do not
+            # (``exact=True`` checks the solids)
+            by_member: dict[int, list] = {}
+            for rec in rule.records:
+                if "bracket" not in rec.kind and rec.kind != "gusset":
+                    continue
+                nuts = [
+                    c
+                    for c in rec.components
+                    if getattr(c, "kind", "") in ("tnut", "screw")
+                ]
+                by_member.setdefault(rec.through, []).append(nuts)
+            for groups in by_member.values():
+                for i, ga in enumerate(groups):
+                    for gb in groups[i + 1 :]:
+                        allow += [(a, b) for a in ga for b in gb]
             for i, a in enumerate(self.members):
                 for b in self.members[i + 1 :]:
                     allow.append((a, b))

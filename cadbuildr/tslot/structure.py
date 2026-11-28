@@ -8,7 +8,7 @@ lists them, otherwise the modelled section is integrated.
 
     tslot.deflection("1010", span=800, load=200)          # mm, centre load in N
     frame.deflection(3, load=200, case="uniform")        # one member, gravity load
-    frame.check(load=200)                                  # + "deflection" problems
+    frame.problems(load=200)                                # + "deflection" problems
 """
 
 from __future__ import annotations

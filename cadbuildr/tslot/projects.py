@@ -2,7 +2,7 @@
 
 Each project is one ``@assembly`` with one sub-assembly per functional
 group (frame, door, panels…), placed by anchors and joints (no hand-written
-transforms), with a rolled-up ``bom_table()`` and ``check()``:
+transforms), with a rolled-up ``bom_table()`` and ``problems()``:
 
 - ``Workbench``: table frame, shelf, worktop, leveling feet.
 - ``Enclosure``: box frame skinned with panels, a hinged front door
@@ -50,7 +50,7 @@ class _Project(Assembly):
         it is a sub-assembly) and add it."""
         frame.name.value = name
         self._frame_problems += [
-            Problem(p.kind, f"{name}: {p.message}") for p in frame.check()
+            Problem(p.kind, f"{name}: {p.message}") for p in frame.problems()
         ]
         self.tslot_frames.append(frame)
         if place:
@@ -103,9 +103,11 @@ class _Project(Assembly):
         ]
         return "\n".join(["Qty   Part #             Description"] + lines)
 
-    def check(self, strict: bool = False) -> list[Problem]:  # type: ignore[override]
-        """Every frame's ``check()`` (run when the frame was built, see
-        ``TSlotFrame.check``), names prefixed by the frame."""
+    def problems(self, strict: bool = False) -> list[Problem]:
+        """Every frame's ``problems()`` (run when the frame was built, see
+        ``TSlotFrame.problems``), names prefixed by the frame. The frames
+        report them to foundation's ``check()`` through their own
+        ``__checks__`` hook."""
         if strict and self._frame_problems:
             raise FrameCheckError(self._frame_problems)
         return list(self._frame_problems)

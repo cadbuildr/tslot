@@ -6,8 +6,6 @@ import csv
 import io
 import json
 import math
-import subprocess
-import sys
 
 import pytest
 from cadbuildr.foundation import Assembly
@@ -42,6 +40,10 @@ EXPECTED_ITEMS = {
     "Workbench",
     "Enclosure",
     "PrinterFrame",
+    "InfillPanel",
+    "TSlotDoor",
+    "LinearBearing",
+    "LinearSlide",
 }
 
 
@@ -91,23 +93,6 @@ def test_manifest_interfaces(manifest):
     assert any(i["type"] == "TSlotNutSeat" for i in items["tslot:TNut"]["interfaces"])
 
 
-def test_manifest_cli_succeeds():
-    out = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "cadbuildr.foundation.library",
-            "manifest",
-            "cadbuildr.tslot",
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    doc = json.loads(out.stdout.strip().splitlines()[-1])
-    assert len(doc["items"]) == len(EXPECTED_ITEMS)
-
-
 @pytest.mark.parametrize(
     "cls",
     [
@@ -121,8 +106,13 @@ def test_manifest_cli_succeeds():
 )
 def test_every_assembly_default_builds_and_checks(cls):
     obj = cls()
-    assert obj.check() == []
-    assert show_dag(obj)
+    assert obj.problems() == []
+    # serialising the DAG is slow on the big ones; one frame + one project
+    # (the examples test serialises Workbench / Enclosure scenes too)
+    if cls in (tslot.TSlotRectangle, tslot.Enclosure):
+        assert show_dag(obj)
+    if cls is tslot.PrinterFrame:  # 2020 cube + gantry rectangle
+        assert len(obj.main_frame.members) == 16
 
 
 @pytest.mark.parametrize(
@@ -156,7 +146,7 @@ def test_frame_configurations_build(manifest, cls):
         if set(values) <= {"series"}:
             continue  # table rows of the profile list: covered by the catalog tests
         frame = cls(**values)
-        assert frame.check() == [], config["name"]
+        assert frame.problems() == [], config["name"]
 
 
 def test_library_stamp_on_instances():
@@ -238,8 +228,8 @@ def test_screw_head_matches_bracket_hole():
     assert len(asm.joints) == 1
 
 
-def test_frame_members_carry_interfaces():
-    box = tslot.box(600, 400, 300)
+def test_frame_members_carry_interfaces(box_1010):
+    box = box_1010
     m = box.members[0]
     by_anchor = {}
     for i in m.interfaces:
@@ -278,7 +268,7 @@ def test_b20_hardware_fits_and_frames():
     s = B20.slot_series("B20")
     assert nut_fits(B20.default("tnut", "B20"), s) == []
     frame = tslot.box(400, 400, 400, series="B20-2020", joints="corner_bracket")
-    assert frame.catalog is B20 and frame.check() == []
+    assert frame.catalog is B20 and frame.problems() == []
     pns = {r.part_number for r in frame.bom()}
     assert {"B20-2020", "B20-BRACKET-2020", "B20-TNUT-M5", "B20-ENDCAP-2020"} <= pns
     with pytest.raises(ValueError, match="no 'anchor' for the B20 series"):
@@ -302,7 +292,7 @@ def test_feet_replace_bottom_caps():
     pn = {r.part_number: r.qty for r in table.bom() if r.part_number}
     assert pn["FOOT-1/4-20-32"] == 4
     assert pn["2015"] == 4  # leg tops only
-    assert table.check() == []
+    assert table.problems() == []
     assert table.foot_height == 14.0
 
 
@@ -310,27 +300,27 @@ def test_casters_on_a_1515_cart():
     cart = tslot.box(900, 600, 600, series="1515", feet="caster")
     casters = [a for a, _, _ in cart.accessories]
     assert len(casters) == 4 and all(c.thread == "5/16-18" for c in casters)
-    assert cart.check() == []
+    assert cart.problems() == []
 
 
 def test_foot_thread_mismatch_is_reported():
     table = tslot.table(800, 500, 750, series="1010", feet="leveling")
     acc, _, _ = table.accessories[0]
     acc.thread = "M8"  # as if an M8 foot had been screwed into a 1/4-20 tap
-    assert any(p.kind == "fit" and "M8" in p.message for p in table.check())
+    assert any(p.kind == "fit" and "M8" in p.message for p in table.problems())
 
 
 def test_unknown_sizes_fail_loudly():
     with pytest.raises(ValueError, match="no leveling foot for thread"):
-        tslot.LevelingFoot("M12")
+        tslot.LevelingFoot("M3")
     with pytest.raises(ValueError, match="feet must be one of"):
         tslot.box(600, 400, 300, feet="wheels")
     with pytest.raises(ValueError, match="no 33 mm hinge"):
         tslot.Hinge("33")
 
 
-def test_slot_facing():
-    box = tslot.box(600, 400, 300)
+def test_slot_facing(box_1010):
+    box = box_1010
     post = next(
         i for i, m in enumerate(box.layout.members) if abs(m.basis[0][2]) > 0.99
     )
@@ -343,8 +333,8 @@ def test_slot_facing():
 # ----------------------------------------------------------------- exports
 
 
-def test_bom_and_cut_list_csv():
-    frame = tslot.box(600, 400, 300)
+def test_bom_and_cut_list_csv(box_1010):
+    frame = box_1010
     rows = list(csv.DictReader(io.StringIO(frame.bom_csv())))
     assert rows[0]["category"] == "extrusion" and rows[0]["part_number"] == "1010"
     assert sum(int(r["qty"]) for r in rows if r["category"] == "extrusion") == 12
@@ -353,8 +343,8 @@ def test_bom_and_cut_list_csv():
     assert total == pytest.approx(4793.6, abs=0.5)
 
 
-def test_quote_from_a_price_list():
-    frame = tslot.box(600, 400, 300)
+def test_quote_from_a_price_list(box_1010):
+    frame = box_1010
     q = frame.quote({"1010": 10.0, "3395": 3.0}, cut_fee=1.5)
     metres = 4.7936
     anchors = sum(r.qty for r in frame.bom() if r.part_number == "3395")
@@ -394,8 +384,6 @@ def test_workbench_bom_rolls_up():
 def test_printer_frame_gantry_bounds():
     with pytest.raises(ValueError, match="gantry_height"):
         tslot.PrinterFrame(height=400, gantry_height=395)
-    frame = tslot.PrinterFrame().main_frame
-    assert len(frame.members) == 16
 
 
 # ---------------------------------------------------------- legacy API

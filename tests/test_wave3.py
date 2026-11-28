@@ -50,7 +50,7 @@ def test_plate_joints_on_a_box():
     # 8 corners x 3 members: 16 butt joints, one free face each
     assert pn["4151"] == 16
     assert pn["3382"] == pn["3061"] == 16 * 5
-    assert box.check() == []
+    assert box.problems() == []
 
 
 def test_plate_nuts_sit_on_slot_lines():
@@ -86,14 +86,14 @@ def test_end_fasteners_in_a_flat_frame():
     machining = [r for r in frame.bom() if r.category == "machining"]
     assert any("access hole" in r.description for r in machining)
     assert any("tap 1/4-20" in r.description for r in machining)
-    assert frame.check() == []
+    assert frame.problems() == []
 
 
 def test_two_end_fasteners_into_one_post_collide():
     """A box corner has two rails ending on one post at the same height:
     their screws cross inside the post, and check() says so."""
     box = tslot.box(600, 400, 300, series="1010", joints="end_fastener")
-    problems = box.check()
+    problems = box.problems()
     assert problems and all(p.kind == "interference" for p in problems)
     assert all("end_fastener" in p.message for p in problems)
 
@@ -147,8 +147,8 @@ def test_deflection_formula():
 
 def test_frame_deflection_check():
     table = tslot.table(1500, 500, 750, series="1010")
-    assert table.check(load=50) == []
-    problems = table.check(load=1500)
+    assert table.problems(load=50) == []
+    problems = table.problems(load=1500)
     assert problems and all(p.kind == "deflection" for p in problems)
     long_rail = next(
         i for i, m in enumerate(table.layout.members) if m.cut_length > 1400
@@ -156,7 +156,7 @@ def test_frame_deflection_check():
     r = table.deflection(long_rail, 1500)
     assert not r.ok and r.from_catalog
     # one member only, by index
-    assert [p.kind for p in table.check(load={long_rail: 1500})] == ["deflection"]
+    assert [p.kind for p in table.problems(load={long_rail: 1500})] == ["deflection"]
     with pytest.raises(ValueError, match="is vertical"):
         leg = next(
             i for i, m in enumerate(table.layout.members) if abs(m.basis[0][2]) > 0.99
@@ -230,7 +230,7 @@ def test_hinge_is_two_leaves_on_a_revolute_joint():
 
 def test_enclosure_hinge_leaves_follow_the_door():
     e = tslot.Enclosure(door_angle=90)
-    assert e.check() == []
+    assert e.problems() == []
     for h in e.hinges:
         assert h.joints[0].angle.value == pytest.approx(-np.pi / 2)
 
