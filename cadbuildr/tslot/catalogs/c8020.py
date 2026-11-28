@@ -181,6 +181,11 @@ _HOLLOW_2X2 = {
     "catalog value)"
 }
 
+# 80/20 full catalog PDF (Aug 2024), profile table on page {n}
+_PDF = "https://downloads.8020.net/downloads/misc/download/id/374 p. {}"
+# kg/m -> lb/in (this table's weight unit)
+_KG_M = 1.0 / LB_PER_IN_TO_KG_PER_M
+
 # ---------------------------------------------------------------- profiles
 # part number: (series, width, height, area, weight lb/in, Ix, Iy, source,
 #               approximated)   [in / in² / in⁴, or mm / cm² / cm⁴]
@@ -337,6 +342,99 @@ _PROFILES = {
         13.9604,
         13.9604,
         "https://8020.net/45-4545.html",
+        {},
+    ),
+    # Nov-27 wave: light and multi-cell profiles, values from the profile
+    # tables of the catalog PDF (pages below); metric weights are printed
+    # in kg/m there (converted to lb/in for this table).
+    "1515-Lite": ("15", 1.5, 1.5, 0.896, 0.0873, 0.1853, 0.1853, _PDF.format(64), {}),
+    "1530-Lite": ("15", 1.5, 3, 1.722, 0.1679, 1.3847, 0.3935, _PDF.format(78), {}),
+    "30-3060": (
+        "30",
+        30,
+        60,
+        5.928,
+        1.6428 * _KG_M,
+        19.6933,
+        5.4332,
+        _PDF.format(104),
+        {},
+    ),
+    "30-6060": (
+        "30",
+        60,
+        60,
+        9.299,
+        2.5787 * _KG_M,
+        36.3307,
+        36.3307,
+        _PDF.format(105),
+        {},
+    ),
+    "40-4040-Lite": (
+        "40",
+        40,
+        40,
+        6.608,
+        1.7860 * _KG_M,
+        9.3983,
+        9.3983,
+        _PDF.format(106),
+        {},
+    ),
+    "40-4080": (
+        "40",
+        40,
+        80,
+        15.332,
+        4.1464 * _KG_M,
+        97.6617,
+        25.2917,
+        _PDF.format(117),
+        {},
+    ),
+    "40-8080": (
+        "40",
+        80,
+        80,
+        23.573,
+        6.3762 * _KG_M,
+        171.6341,
+        171.6341,
+        _PDF.format(123),
+        {},
+    ),
+    "40-8080-Lite": (
+        "40",
+        80,
+        80,
+        20.260,
+        5.4675 * _KG_M,
+        137.7456,
+        137.7456,
+        _PDF.format(124),
+        {},
+    ),
+    "45-4545-Lite": (
+        "45",
+        45,
+        45,
+        5.167,
+        1.3976 * _KG_M,
+        9.2029,
+        9.2029,
+        _PDF.format(129),
+        {},
+    ),
+    "45-4590": (
+        "45",
+        45,
+        90,
+        12.615,
+        3.4109 * _KG_M,
+        104.2072,
+        25.2637,
+        _PDF.format(130),
         {},
     ),
 }
@@ -944,6 +1042,7 @@ _DEFAULTS = {
     ("end_cap", "1010"): "2015",
     ("end_cap", "1020"): "2025",
     ("end_cap", "1515"): "2030",
+    ("end_cap", "1515-Lite"): "2030",  # sold as "1515 / 1515-LITE end cap"
 }
 
 # Aluminium density used to check catalog weight against area (6063 / 6005A).

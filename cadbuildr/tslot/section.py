@@ -35,15 +35,23 @@ CORNER_SEGMENTS = 8
 MIN_WALL_LIP_FRACTION = 0.5
 
 
+def _all_sections() -> dict:
+    from .catalogs.bosch_sections import SECTIONS as BOSCH
+    from .catalogs.c8020_sections import SECTIONS as C8020
+    from .catalogs.item_sections import SECTIONS as ITEM
+
+    return {**C8020, **BOSCH, **ITEM}
+
+
 def traced_section(key: str | None):
-    """The measured drawing ``key`` (``catalogs/c8020_sections.py``)."""
+    """The measured drawing ``key`` (``catalogs/*_sections.py``: 80/20,
+    Bosch Rexroth and item drawings; keys are the vendors' part numbers)."""
     if key is None:
         return None
-    from .catalogs.c8020_sections import SECTIONS
-
-    if key not in SECTIONS:
-        raise ValueError(f"no measured section {key!r}; known: {', '.join(SECTIONS)}")
-    return SECTIONS[key]
+    sections = _all_sections()
+    if key not in sections:
+        raise ValueError(f"no measured section {key!r}; known: {', '.join(sections)}")
+    return sections[key]
 
 
 def _crossings(pts, axis: int, at: float) -> list[float]:
@@ -73,6 +81,41 @@ def measure_slot(outer: list[Pt], height: float) -> tuple[float, float]:
         if us:
             widest = max(widest, 2 * us[0])
     return depth, widest
+
+
+def measure_slot_shape(outer: list[Pt], height: float) -> dict[str, float]:
+    """Every slot dimension of the top slot of a ONE-cell-wide measured
+    section: ``opening`` (neck width just under the face), ``lip`` (face to
+    where the chamber widens), ``depth`` and ``undercut`` (see
+    :func:`measure_slot`) and ``bottom`` (chamber width just above its
+    floor)."""
+    face = height / 2
+    depth, undercut = measure_slot(outer, height)
+
+    def width_at(v: float) -> float:
+        us = sorted(abs(u) for u in _crossings(outer, 1, v))
+        return 2 * us[0] if us else 0.0
+
+    ns = [depth * k / 200 for k in range(1, 200)]
+    widths = [width_at(face - n) for n in ns]
+    # the neck: narrowest point of the upper half (the mouth may be chamfered)
+    half = [w for n, w in zip(ns, widths) if n < depth / 2 and w > 0]
+    opening = min(half)
+    k_neck = widths.index(opening)
+    lip = next(
+        (n for n, w in zip(ns[k_neck:], widths[k_neck:]) if w > opening + 1.0), depth
+    )
+    # straight taper from the undercut under the lips to ``bottom`` at the
+    # floor through the chamber width at mid-height
+    mid = width_at(face - (lip + depth) / 2)
+    bottom = max(2 * mid - undercut, 0.0)
+    return {
+        "opening": opening,
+        "lip": lip,
+        "depth": depth,
+        "undercut": undercut,
+        "bottom": bottom,
+    }
 
 
 def polygon_area(pts: list[Pt]) -> float:

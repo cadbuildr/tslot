@@ -22,6 +22,9 @@ from cadbuildr.tslot.section import TSlotSection, polygon_area
 CAT = get_catalog("8020")
 ALL_PROFILES = list(CAT.profiles)
 ALUMINIUM_DENSITY = 2700.0  # kg/m3
+DAG_PROFILES = {
+    next(pn for pn in ALL_PROFILES if CAT.profile(pn).series == s) for s in CAT.series
+} | {"1020", "40-8080-Lite"}
 
 
 def lengths(frame):
@@ -55,6 +58,17 @@ def test_catalog_has_the_promised_profiles():
         "30-3030",
         "40-4040",
         "45-4545",
+        # light and multi-cell (Nov-27 wave)
+        "1515-Lite",
+        "1530-Lite",
+        "30-3060",
+        "30-6060",
+        "40-4040-Lite",
+        "40-4080",
+        "40-8080",
+        "40-8080-Lite",
+        "45-4545-Lite",
+        "45-4590",
     }
     assert tslot.profiles() == ALL_PROFILES
 
@@ -141,8 +155,8 @@ def test_outline_is_a_simple_ccw_polygon():
 @pytest.mark.parametrize("pn", ALL_PROFILES)
 def test_every_profile_builds_an_extrusion_dag(pn):
     bar = tslot.extrusion(pn, 120)
-    dag = show_dag(bar)
-    assert dag
+    if pn in DAG_PROFILES:  # one per series: serialising every one is slow
+        assert show_dag(bar)
     assert "slot_top_0" in bar.slot_names
     assert bar.part_number == pn
 
@@ -194,12 +208,12 @@ def test_box_1010_anchor_joints():
     assert len(anchors) == 16
     machining = [r for r in box.bom() if r.category == "machining"]
     assert machining and machining[0].qty == 16
-    assert box.check() == []
+    assert box.problems() == []
     assert show_dag(box)
 
 
-def test_box_outer_dimensions():
-    box = tslot.box(600, 400, 300, series="1010")
+def test_box_outer_dimensions(box_1010):
+    box = box_1010
     (x0, y0, z0), (x1, y1, z1) = box.bounds()
     assert (x1 - x0, y1 - y0, z1 - z0) == pytest.approx((600, 400, 300))
     assert z0 == pytest.approx(0.0)
@@ -211,13 +225,13 @@ def test_box_1515_anchor_part_numbers():
     assert by_pn(box) == {"1515": 12, "3360": 16, "2030": 8}
 
 
-def test_table_corner_brackets_and_caps():
-    table = tslot.table(800, 500, 750, series="1010")
+def test_table_corner_brackets_and_caps(table_1010):
+    table = table_1010
     assert len(table.members) == 8
     assert lengths(table) == [449.2] * 2 + [749.2] * 2 + [750.0] * 4
     # 8 bracket corners (2 rails x 4 legs), 2 holes each: a screw + a T-nut
     assert by_pn(table) == {"1010": 8, "4119": 8, "3382": 16, "3061": 16, "2015": 8}
-    assert table.check() == []
+    assert table.problems() == []
     assert show_dag(table)
 
 
@@ -233,7 +247,7 @@ def test_table_with_shelf_and_top():
     assert pn["4119"] == 24
     assert pn["2015"] == 4  # feet only: the leg tops are under the panel
     assert len(table.panels) == 1
-    assert table.check() == []
+    assert table.problems() == []
 
 
 def test_gusset_joints():
@@ -265,8 +279,8 @@ def _member_local(frame, idx, tf):
     return R.T @ (T[:3, 3] - o), R.T @ T[:3, 2], R.T @ T[:3, 0]
 
 
-def test_bracket_nuts_sit_on_slot_anchors():
-    table = tslot.table(800, 500, 750, series="1010")
+def test_bracket_nuts_sit_on_slot_anchors(table_1010):
+    table = table_1010
     rule = table.joint_rule
     placements = {
         id(p.component): p.tf for _, c in table.connections for p in c.components
@@ -294,8 +308,8 @@ def test_bracket_nuts_sit_on_slot_anchors():
     assert checked == 16
 
 
-def test_anchor_tnut_lands_in_the_through_member_slot():
-    box = tslot.box(600, 400, 300, series="1010")
+def test_anchor_tnut_lands_in_the_through_member_slot(box_1010):
+    box = box_1010
     placements = {
         id(p.component): p.tf for _, c in box.connections for p in c.components
     }
@@ -325,8 +339,8 @@ def test_anchor_tnut_lands_in_the_through_member_slot():
         assert s.lip < prof.section.width / 2 - fast.screw_offset < s.depth
 
 
-def test_slot_anchor_helper():
-    box = tslot.box(600, 400, 300)
+def test_slot_anchor_helper(box_1010):
+    box = box_1010
     a = box.slot_anchor(0, "slot_top_0", 100)
     assert a is not None
     with pytest.raises(ValueError, match="unknown slot"):
@@ -339,10 +353,10 @@ def test_slot_anchor_helper():
 def test_member_too_short_for_anchors():
     # 60 mm long side rails: 60 - 2 x 25.4 = 9.2 mm, anchors need 2 x 18.3
     box = tslot.box(60, 400, 300)
-    problems = box.check()
+    problems = box.problems()
     assert any(p.kind == "length" and "too short" in p.message for p in problems)
     with pytest.raises(tslot.FrameCheckError):
-        box.check(strict=True)
+        box.problems(strict=True)
 
 
 def test_member_between_slots_is_rejected():
@@ -355,13 +369,15 @@ def test_member_between_slots_is_rejected():
 def test_panel_on_capped_legs_collides():
     table = tslot.table(800, 500, 750, series="1010")
     table.add_panel("top", 12)
-    problems = table.check()
+    problems = table.problems()
     assert any(p.kind == "interference" for p in problems)
 
 
 def test_missing_end_cap_is_reported():
-    box = tslot.box(600, 600, 600, series="40-4040", joints="gusset")
-    assert any(p.kind == "catalog" and "40-4040" in p.message for p in box.check())
+    box = tslot.box(600, 600, 600, series="40-4040", joints=None)
+    assert any(p.kind == "catalog" and "40-4040" in p.message for p in box.problems())
+    # ... and reaches foundation's check() through the __checks__ hook
+    assert "tslot.catalog" in {i["code"] for i in box.check()}
 
 
 def test_custom_skeleton():

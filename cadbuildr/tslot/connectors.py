@@ -75,9 +75,11 @@ THREAD_DIAMETER = {
     "1/4-20": 6.35,
     "5/16-18": 7.9375,
     "10-32": 4.826,
+    "M4": 4.0,
     "M5": 5.0,
     "M6": 6.0,
     "M8": 8.0,
+    "M12": 12.0,
 }
 
 
@@ -307,7 +309,8 @@ class TNut(Connector):
         super().__init__(spec, _legacy_name(options))
         series = series or cat.slot_series(spec.series)
         self.series = series
-        L, W, T = self.d["length"], self.d["width"], self.d["thickness"]
+        L, W = self.d["length"], self.d["width"]
+        T = self.d["thickness"] - self.d.get("boss", 0.0)
         lip = series.lip
         self._body(spec, series, L, W, T)
         # tapped hole: drawn at the tap-drill (minor) diameter, cosmetic thread
@@ -359,9 +362,26 @@ class Screw(Connector):
             self.d[k] for k in ("head_diameter", "head_height", "length", "diameter")
         )
         td = thread_data(spec.thread)
-        for pts in button_head_profile(hd, hh, dia, L):
-            self.lathe(pts)
-        self.hex_socket(hh, td.button_key, td.button_key_depth)
+        if spec.kind == "cap_screw":
+            # low head socket cap screw (DIN 7984): plain cylinder head with a
+            # 0.1 d top chamfer, head up to hh, shank down to -L
+            R, c = hd / 2, 0.1 * dia
+            ch = min(0.1 * dia + 0.1, L / 4)
+            self.lathe([(0.0, 0.0), (R, 0.0), (R, hh - c), (R - c, hh), (0.0, hh)])
+            self.lathe(
+                [
+                    (0.0, -L),
+                    (dia / 2 - ch, -L),
+                    (dia / 2, -L + ch),
+                    (dia / 2, 0.0),
+                    (0.0, 0.0),
+                ]
+            )
+            self.hex_socket(hh, td.cap_key, min(td.cap_key_depth, hh * 0.7))
+        else:
+            for pts in button_head_profile(hd, hh, dia, L):
+                self.lathe(pts)
+            self.hex_socket(hh, td.button_key, td.button_key_depth)
         # ``seat``: under the head (+Z = head side, shank along -Z).
         self.add_anchor(make_anchor("seat", (0.0, 0.0, 0.0)))
         under = make_anchor("under_head", (0.0, 0.0, 0.0), z_axis=(0, 0, -1))
@@ -799,17 +819,27 @@ def cap_screw_profile(hd, hh, d, L) -> list[tuple[float, float]]:
     return head, shank
 
 
+# Slack allowed when comparing a nut with a slot chamber measured on a traced
+# vendor drawing (the trace is simplified to 0.1 mm and rescaled).
+FIT_TOLERANCE = 0.2
+
+
 def nut_fits(nut: ConnectorSpec, series: SlotSeries) -> list[str]:
-    """Problems with a T-nut in a slot (empty when it fits)."""
+    """Problems with a T-nut in a slot (empty when it fits). Works across
+    catalogs: an item Line 8 nut checked against an 80/20 40-series chamber.
+    ``dims["boss"]`` (the part of the nut's height that rides in the slot
+    neck) is left out of the chamber depth check; ``dims["chamfer"]`` (per
+    side, twist-in nuts) out of the width at mid-height."""
     problems = []
-    W, T = nut.dims["width"], nut.dims["thickness"]
+    W, T = nut.dims["width"], nut.dims["thickness"] - nut.dims.get("boss", 0.0)
     chamber = series.depth - series.lip
-    if W > series.undercut + 1e-6:
+    tol = FIT_TOLERANCE
+    if W > series.undercut + tol:
         problems.append(
             f"T-nut {nut.part_number} is {W:.2f} mm wide; the {series.series}-series "
             f"slot undercut is {series.undercut:.2f} mm"
         )
-    if T > chamber + 1e-6:
+    if T > chamber + tol:
         problems.append(
             f"T-nut {nut.part_number} is {T:.2f} mm thick; the {series.series}-series "
             f"slot chamber is {chamber:.2f} mm deep"
@@ -818,7 +848,7 @@ def nut_fits(nut: ConnectorSpec, series: SlotSeries) -> list[str]:
         # nut edges are chamfered: check the tapered chamber at mid-thickness
         frac = T / 2 / chamber
         width_at = series.undercut - (series.undercut - series.bottom) * frac
-        if W > width_at + 1e-6:
+        if W - 2 * nut.dims.get("chamfer", 0.0) > width_at + tol:
             problems.append(
                 f"T-nut {nut.part_number} ({W:.2f} mm) does not clear the tapered "
                 f"chamber ({width_at:.2f} mm at its mid-thickness)"

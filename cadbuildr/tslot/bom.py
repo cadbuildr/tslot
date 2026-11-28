@@ -15,7 +15,7 @@ from .catalog import INCH
 if TYPE_CHECKING:  # pragma: no cover
     from .frame import TSlotFrame
 
-FASTENER_KINDS = ("tnut", "screw", "anchor")
+FASTENER_KINDS = ("tnut", "screw", "cap_screw", "anchor")
 
 
 @dataclass(frozen=True)
