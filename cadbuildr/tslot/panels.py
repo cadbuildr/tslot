@@ -7,9 +7,10 @@ that will be inserted into the T-slot, be sure to add extra material":
 40 mm 22 mm, 45 mm 24 mm — https://downloads.8020.net/downloads/misc/download/id/374
 PDF p. 362). Its thickness must pass the slot opening.
 
-Bosch Rexroth / item / b20 do not print an allowance here: ``Estimated:``
-2 x (slot depth - 1.5 mm), which reproduces 80/20's 40 / 45 series values
-within 1 mm (tested).
+Bosch Rexroth prints it with its mounting rim profile (MGE 14.0 p. 7-2:
+8 mm slot 14.4 mm, 10 mm slot 21.4 mm; ``ALLOWANCE_BOSCH``). item / b20 do
+not print one: ``Estimated:`` 2 x (slot depth - 1.5 mm), which reproduces
+80/20's 40 / 45 series values within 1 mm and Bosch's within 1.2 mm (tested).
 
 Material densities (g/cm³, ``MATERIALS``), Estimated (typical datasheet
 values): polycarbonate 1.20, acrylic (PMMA) 1.19, HDPE 0.95, aluminium
@@ -49,6 +50,10 @@ ALLOWANCE_8020 = {
     "40": 22.0,
     "45": 24.0,
 }
+# Bosch Rexroth slot opening -> L2 - L1 with the mounting rim profile
+# (MGE 14.0 p. 7-2, https://docs.rs-online.com/4b0e/A700000009494056.pdf:
+# 8 mm slot L2 = L1 + 14.4, 10 mm slot L2 = L1 + 21.4)
+ALLOWANCE_BOSCH = {8.0: 14.4, 10.0: 21.4}
 MATERIALS = {
     "polycarbonate": 1.20,
     "acrylic": 1.19,
@@ -78,6 +83,8 @@ def panel_allowance(profile) -> float:
     s = prof.series
     if prof.catalog.name in ("8020",) and s.series in ALLOWANCE_8020:
         return ALLOWANCE_8020[s.series]
+    if prof.catalog.name == "bosch" and round(s.opening, 1) in ALLOWANCE_BOSCH:
+        return ALLOWANCE_BOSCH[round(s.opening, 1)]
     return 2 * (s.depth - 1.5)
 
 

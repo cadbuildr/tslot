@@ -311,18 +311,32 @@ class TSlotFrame(Frame):
                     out.append((i, which))
         return out
 
-    def add_feet(self, kind: str = "leveling", wheel: str = "75") -> list[Connector]:
+    def add_feet(
+        self, kind: str = "leveling", wheel: str = "75", part_number: str | None = None
+    ) -> list[Connector]:
         """A leveling foot (``kind="leveling"``) or a swivel caster
         (``"caster"``, ``wheel`` mm) in the tapped end of every downward
         member end, threaded to the profile's series. Each is placed by a
-        rigid joint on the member's end anchor (face to face)."""
+        rigid joint on the member's end anchor (face to face).
+
+        ``part_number``: a vendor leveling foot instead (``ModularFoot``,
+        e.g. Bosch "3842511893"); its spindle must match the profile's end
+        tap, else ``fittings.FitError``."""
         from .accessories import foot
 
         added = []
         for idx, which in self.downward_ends():
             member = self.members[idx]
             thread = member.tslot_profile.series.thread
-            f = foot(kind, thread, wheel)
+            if part_number is not None:
+                from .fittings import FitError, ModularFoot
+
+                f = ModularFoot(part_number)
+                bad = f.fit_problems(member.tslot_profile)
+                if bad:
+                    raise FitError(bad[0])
+            else:
+                f = foot(kind, thread, wheel)
             f.named(f"{kind}_{len(self.accessories) + 1}")
             self.add_joint(
                 RigidJoint(
