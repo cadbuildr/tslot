@@ -1,6 +1,6 @@
 ---
 name: cadbuildr-tslot
-description: How to build aluminium T-slot frames (80/20, Bosch Rexroth, item, generic 2020) with cadbuildr.tslot — box / table / rectangle frames, TSlotFrame on a skeleton, vendor profiles and connector part numbers, feet / casters, infill panels and doors, linear bearings / slides, projects, TSlot interfaces + connect, BOM / CSV / quote, stock cut plans with kerf, problems() / check() and the errors they raise.
+description: How to build aluminium T-slot frames (80/20, Bosch Rexroth, item, generic 2020) with cadbuildr.tslot — box / table / rectangle frames, TSlotFrame on a skeleton, vendor profiles and connector part numbers, feet / casters, infill panels and doors, linear bearings / slides, projects, Bosch Rexroth / item accessories (T-bolts, sliding blocks, concealed connectors, angle brackets, connector 45°, joints, hinges, strips, handles, catches, feet, base plates, castors, roller guides, cable ducts), TSlot interfaces + connect, BOM / CSV / quote, stock cut plans with kerf, problems() / check() and the errors they raise.
 ---
 
 # cadbuildr-tslot
@@ -41,6 +41,32 @@ from cadbuildr import tslot
    `tslot.DoorHandle("120")`, `tslot.Panel(600, 400, 6)`. `Hinge(size, thread,
    angle=)` is an assembly (two leaves on a revolute joint); `LevelingFoot`,
    `Caster`, `DoorHandle` are envelopes (keep-out bodies).
+
+5. **Bosch Rexroth / item accessories** (8 / 10 mm slots) by vendor part
+   number — `tslot.part(pn)` builds any of them:
+   - in a slot: `tslot.TNut("3842529297", "bosch")` (swivel-in block with
+     spring; sliding blocks `3842514931`, item spring nut `0.0.026.23`),
+     `tslot.TBolt("3842528718")`, `tslot.ConcealedConnector("3842535458")`
+     (quick connector; `"3842530235"` central bolt, item `"0.0.388.08"`
+     Automatic- / `"0.0.026.92"` Universal-Fastening Set; `.machining` lists
+     the holes it needs), `tslot.SlotStrip("3842555276", 600)` (mounting rim:
+     `check_panel(t)`, `.allowance`; covers `3842523256`, item `0.0.452.03`;
+     seal `0.0.495.06`), `tslot.CableDuct("3842532363", 1000)`;
+   - brackets / joints / hinges: `tslot.CornerBracket("0.0.411.24", "item")`
+     (Zn; `0.0.642.54` Al, `0.0.411.32` 80x80), `tslot.Connector45("3842554450")`,
+     `tslot.SwivelJoint("3842543403", angle=45)`, `tslot.CatalogHinge("3842544531",
+     angle=90)` (item `0.0.488.96`);
+   - doors: `tslot.BowHandle("3842554718")`, `tslot.MagnetCatch("3842555568")`;
+   - feet: `tslot.ModularFoot("3842511893")` (M12 into Bosch cores; item knuckle
+     feet `0.0.265.29` M16 need `tslot.FootBase("0.0.406.33")` on an 80x40 end),
+     `tslot.FloorBase("3842536581")`, `tslot.PlateCastor("0.0.667.18")`;
+     `part.fit_problems(profile)` lists thread / cell / slot mismatches;
+     `frame.add_feet(part_number="3842511893")` (`tslot.FitError` on mismatch);
+   - motion: `tslot.CamRollerGuide(600, trolley=200, position=250)` (Bosch LF6S),
+     `tslot.RollerGuide8D14(800, position=400)` (item); `bom()`, `.stroke`,
+     `GuideFitError` outside the catalog limits.
+   Slot parts carry `TSlotNutSeat(slot)`: an 8 mm Bosch part mates item Line 8
+   and 80/20 30 / 40 series slots, a 10 mm one Bosch N10 and 80/20 45 series.
 
 `series=` / `profile=` take a catalog PROFILE part number ("10" is a slot
 series and raises a ValueError naming the profiles to use); the frame's hardware comes

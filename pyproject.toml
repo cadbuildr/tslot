@@ -1,7 +1,7 @@
 [project]
 name = "cadbuildr-tslot"
-version = "0.2.0"
-description = "T-slot aluminium framing on CADbuildr foundation + frames: 80/20, Bosch Rexroth and item profiles traced from the vendors' drawings, connectors with part numbers, frames, doors, linear bearings, BOM, stock cut plans and checks"
+version = "0.3.0"
+description = "T-slot aluminium framing on CADbuildr foundation + frames: 80/20, Bosch Rexroth and item profiles traced from the vendors' drawings, connectors with part numbers, Bosch / item accessories (fasteners, brackets, joints, hinges, feet, castors, roller guides, cable ducts), frames, doors, linear bearings, BOM, stock cut plans and checks"
 readme = "README.md"
 requires-python = ">=3.10.0,<4.0.0"
 authors = [
