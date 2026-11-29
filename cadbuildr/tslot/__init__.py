@@ -6,7 +6,10 @@ strut profiles; ``"item"``: item Line 5 / 6 / 8; ``"b20"``: the generic
 20 mm / 6 mm slot system): sections traced from the vendors' drawings,
 connectors with part numbers, butt-jointed frames with anchor fasteners or
 corner brackets, end caps, feet / casters, infill panels and doors, linear
-bearings, a bill of materials, a kerf-aware stock cut plan, CSV / quote
+bearings; Bosch Rexroth / item accessories for the 8 / 10 mm slots (T-bolts,
+sliding blocks, concealed connectors, angle brackets, connector 45°, joints,
+hinges, cover / panel strips, handles, catches, feet, base plates, castors,
+roller guides, cable ducts); a bill of materials, a kerf-aware stock cut plan, CSV / quote
 export and checks (``frame.problems()``, foundation ``check()``).
 
     from cadbuildr import tslot
@@ -50,7 +53,20 @@ from .connectors import (
     TNut,
     connector_spec,
 )
+from .fittings import (
+    BowHandle,
+    CableDuct,
+    FitError,
+    FloorBase,
+    FootBase,
+    MagnetCatch,
+    ModularFoot,
+    PlateCastor,
+    SlotStrip,
+)
 from .frame import FrameCheckError, Panel, Problem, TSlotFrame
+from .guides import CamRollerGuide, GuideFitError, RollerGuide8D14
+from .hardware import CatalogHinge, ConcealedConnector, Connector45, SwivelJoint, TBolt
 from .motion import BearingFitError, LinearBearing, LinearSlide
 from .panels import (
     InfillPanel,
@@ -102,23 +118,51 @@ TOOLBAR = {
                 "EndFastener",
                 "CornerBracket",
                 "JoiningPlate",
+                "TBolt",
+                "ConcealedConnector",
+                "Connector45",
+                "SwivelJoint",
             ],
         },
         {
             "id": "finishing",
             "label": "Caps, feet & panels",
-            "items": ["EndCap", "LevelingFoot", "Caster", "Panel"],
+            "items": [
+                "EndCap",
+                "LevelingFoot",
+                "Caster",
+                "Panel",
+                "ModularFoot",
+                "FootBase",
+                "FloorBase",
+                "PlateCastor",
+            ],
         },
         {
             "id": "doors",
             "label": "Panels & doors",
-            "items": ["InfillPanel", "TSlotDoor", "Hinge", "DoorHandle"],
+            "items": [
+                "InfillPanel",
+                "TSlotDoor",
+                "Hinge",
+                "DoorHandle",
+                "CatalogHinge",
+                "SlotStrip",
+                "BowHandle",
+                "MagnetCatch",
+            ],
         },
         {
             "id": "motion",
             "label": "Linear motion",
-            "items": ["LinearBearing", "LinearSlide"],
+            "items": [
+                "LinearBearing",
+                "LinearSlide",
+                "CamRollerGuide",
+                "RollerGuide8D14",
+            ],
         },
+        {"id": "cables", "label": "Cable management", "items": ["CableDuct"]},
         {
             "id": "projects",
             "label": "Projects",
@@ -137,9 +181,35 @@ def profiles(catalog: str = "8020") -> list[str]:
 def part(part_number: str, catalog: str = "8020"):
     """A standalone connector Part by catalog part number (any catalog):
     ``tslot.part("4119")`` (bracket), ``tslot.part("3382")`` (T-nut),
-    ``tslot.part("B20-TNUT-M5")``…"""
+    ``tslot.part("B20-TNUT-M5")``, ``tslot.part("3842528718")`` (Bosch
+    T-bolt), ``tslot.part("0.0.388.08")`` (item Automatic-Fastening Set)…
+    Strips and ducts come at their default length; joints and hinges are
+    assemblies."""
     spec, _ = connector_spec(part_number, catalog)
     kind = spec.kind
+    pn = spec.part_number
+    vendor = {
+        "t_bolt": TBolt,
+        "quick_connector": ConcealedConnector,
+        "central_bolt": ConcealedConnector,
+        "automatic_fastener": ConcealedConnector,
+        "universal_fastener": ConcealedConnector,
+        "connector_45": Connector45,
+        "swivel_joint": SwivelJoint,
+        "leaf_hinge": CatalogHinge,
+        "bow_handle": BowHandle,
+        "magnet_catch": MagnetCatch,
+        "leveling_foot": ModularFoot,
+        "foot_base": FootBase,
+        "floor_base": FloorBase,
+        "plate_castor": PlateCastor,
+    }
+    if kind in vendor:
+        return vendor[kind](pn)
+    if kind.endswith("_strip"):
+        return SlotStrip(pn)
+    if kind == "cable_duct":
+        return CableDuct(pn)
     if kind.endswith("tnut"):
         return TNut(spec.part_number, catalog)
     if kind in ("screw", "cap_screw"):
@@ -158,6 +228,23 @@ def part(part_number: str, catalog: str = "8020"):
 
 
 __all__ = [
+    "BowHandle",
+    "CableDuct",
+    "CamRollerGuide",
+    "CatalogHinge",
+    "ConcealedConnector",
+    "Connector45",
+    "FitError",
+    "FloorBase",
+    "FootBase",
+    "GuideFitError",
+    "MagnetCatch",
+    "ModularFoot",
+    "PlateCastor",
+    "RollerGuide8D14",
+    "SlotStrip",
+    "SwivelJoint",
+    "TBolt",
     "E_ALUMINIUM",
     "MemberDeflection",
     "beam_deflection",
