@@ -5,15 +5,18 @@
 T-slot aluminium framing on CADbuildr foundation + `cadbuildr-frames`: 80/20, Bosch Rexroth
 and item profiles with sections traced from the vendors' drawings, connectors with vendor part
 numbers, boxes / tables / doors, infill panels, linear bearings, feet, projects, TSlot
-interfaces, BOM, kerf-aware stock cut plans, CSV / quote export and checks.
+interfaces, BOM, kerf-aware stock cut plans, CSV / quote export and checks. Bosch Rexroth
+and item accessories for the 8 / 10 mm slots: T-bolts, sliding blocks, concealed connectors,
+angle brackets, connector 45°, swivel joints, hinges, cover / panel strips, handles, magnet
+catches, leveling feet, floor base plates, castors, roller guides and cable ducts.
 
 ## Tags
 
-cad, python, t-slot, 8020, bosch-rexroth, item, 2020, aluminium-extrusion, framing, frames, connectors, interfaces, bom, cut-list, linear-bearing, catalog, library
+cad, python, t-slot, 8020, bosch-rexroth, item, 2020, aluminium-extrusion, framing, frames, connectors, interfaces, bom, cut-list, linear-bearing, roller-guide, hinges, leveling-feet, castors, cable-duct, catalog, library
 
 ## Status
 
-yellow: 4 catalogs, traced sections, doors, linear bearings, cut plans; Misumi / V-slot next
+yellow: 4 catalogs, traced sections, Bosch / item accessories, roller guides, cut plans; Misumi / V-slot next
 
 ## Guidelines
 
@@ -76,6 +79,29 @@ slide = tslot.LinearSlide("1530", 1000, position=400)
 | `item` | L5 (5), L6 (6.2), L8 (8) | 0.0.370.03 / .04 (Line 5), 0.0.419.01 / .06 / .02 (Line 6), 0.0.026.03 / .33 / .04 / .34 (Line 8) | T-Slot Nuts 0.0.370.01 / 0.0.419.40 / 0.0.026.18, Angle Bracket Sets 0.0.419.67 / 0.0.411.15, Standard-Fastening Sets, caps | item data sheets (`DOK_PROD_<id>` on cdn.item24.com) |
 | `b20` | B20 (6), generic | B20-2020 … B20-4080 | M5 T-nut / screw, brackets, end caps | generic (labelled estimates) |
 
+### Bosch Rexroth / item accessories (8 / 10 mm slots)
+
+| Group | Bosch Rexroth (MGE 14.0 page) | item (article) | Part |
+|---|---|---|---|
+| Sliding blocks, spring nuts | sliding block 3842514930 / 931 / 3842528738 / 735 (3-7), swivel-in with spring 3842529296 / 297 / 299 / 300 (3-9) | T-Slot Nut 8 St M6 with spring-mounted thrust piece 0.0.026.23 | `TNut` |
+| T-bolts | 3842523920 .. 922 (M6, 8 mm), 3842528715 .. 724 (M8, 10 mm) (3-6) | | `TBolt` |
+| Concealed connectors | quick connector 0° 3842535459 / 464 / 458 (3-55), central bolt 3842527174 / 3842530235 (3-41) | Automatic-Fastening Set 8 0.0.388.08, Universal-Fastening Set 8 0.0.026.92 (Standard-Fastening Sets: `EndFastener`) | `ConcealedConnector` |
+| Angle brackets | bracket sets 30 / 40 / 45 (3-20 .. 3-24, `CornerBracket`), connector 45° 3842554446 / 448 / 450 (3-53) | Angle Bracket 8 40x40 Zn 0.0.411.24, Set 8 80x80 0.0.411.32, Automatic Angle Bracket 8 40x40 Al 0.0.642.54 | `CornerBracket`, `Connector45` |
+| Joints, hinges | joint 40x40 / 45x45 3842543401 / 403 (4-5, 4-6), hinge aluminum 30 / 40 / 45 3842544527 / 530 / 531 (8-6) | Hinge 8 Al FP4 0.0.488.96 | `SwivelJoint`, `CatalogHinge` |
+| Panels and doors | cover profiles 3842523256 / 3842548878 / 3842523258 (2-84), mounting rim profiles 3842555274 / 276 (7-2), rubber profile 3842537135 (2-87), bow-type handles 3842554718 / 720 (8-23), magnet catch 3842555568 (9-6) | Cover Profile 8 Al 0.0.452.03, Double-Lip Seal 8 4-6mm 0.0.495.06, Magnetic Catch 8 0.0.196.48 | `SlotStrip`, `BowHandle`, `MagnetCatch` |
+| Feet and castors | leveling foot D58 M12 3842511893, modular spindle M12x85 + base plate D59 / D79 (6-2 .. 6-5), base plate steel 40x40 / 45x45 3842542667 / 3842536581 (6-8), rollers with mounting flange 3842259790 / 791 / 792 (6-24) | Knuckle Foot D60 M10x75 0.0.439.29, D80 M16x100 0.0.265.29, Base Plate 8 80x40 M16 0.0.406.33, Castors D100 140x110 0.0.667.18 / .20, D75 fixed 0.0.420.12 | `ModularFoot`, `FloorBase`, `FootBase`, `PlateCastor` |
+| Linear motion | cam roller guide LF6S (13-6 .. 13-10) | Roller Guide 8 D14 (Bearing Units 0.0.294.14 / .15) | `CamRollerGuide`, `RollerGuide8D14` |
+| Cable management | cable duct PVC 40x40 / 45x45 3842532363 / 3842523014 (11-2) | Conduit Profile U 40x40 E 0.0.452.20 + Lid D40 E | `CableDuct` |
+
+Rows live in `catalogs/bosch_accessories.py` / `catalogs/item_accessories.py` (source URL per
+row, `Estimated:` notes for what the drawing does not print); `tslot.part(pn)` builds any of
+them. Slot-riding parts carry `TSlotNutSeat(slot)` so they mate with every vendor's slot of the
+same opening; end-mounted parts (feet, base plates, castors) have `fit_problems(profile)`
+(spindle thread vs. core tap, base plate cells, castor key vs. slot) and
+`frame.add_feet(part_number="3842511893")` puts a vendor foot under a frame (`FitError` on a
+thread mismatch). Bosch's panel allowance is now the printed mounting-rim value (8 mm slot
+14.4 mm, 10 mm slot 21.4 mm).
+
 Slots that really match share one interface: `TSlot(slot=8)` on 80/20 30 / 40 series, Bosch N8 and
 item Line 8; `TSlot(slot=10)` on 80/20 45 series and Bosch N10. `frame.problems()` checks any
 catalog's T-nut against the actual chamber (`nut_fits`).
@@ -98,6 +124,8 @@ fit between them.
 | `LevelingFoot`, `Caster`, `DoorHandle` (envelopes), `Hinge` (assembly, `angle`), `Panel` | accessories (generic sizes) |
 | `InfillPanel(profile, w, h, thickness, material)`, `TSlotDoor(profile, w, h)` | panel in the slots (series allowance), door leaf |
 | `LinearBearing("6425")`, `LinearSlide(profile, length, position)` | slot-riding bearing, rail + bearing on a `SliderJoint` |
+| `CamRollerGuide(length, trolley, position)`, `RollerGuide8D14(length, position)` | Bosch LF6S / item Roller Guide 8 D14: rail + carriage on a `SliderJoint` (`SlideRail` / `SlideCarriage`), `bom()` |
+| `TBolt`, `ConcealedConnector`, `Connector45`, `SwivelJoint`, `CatalogHinge`, `SlotStrip`, `BowHandle`, `MagnetCatch`, `ModularFoot`, `FootBase`, `FloorBase`, `PlateCastor`, `CableDuct` | Bosch / item accessories by part number (table above) |
 | `frame.stock_plan(kerf=3)`, `tslot.nest(lengths, stock, kerf)` | cut plan in stock bars |
 | `tslot.profiles()`, `tslot.all_profiles()`, `tslot.find_catalog(pn)` | catalog lookups |
 
@@ -111,9 +139,9 @@ profile part number; the frame's hardware comes from that profile's catalog.
 ### Library configurables
 
 Every class above is a library configurable: `python -m
-cadbuildr.foundation.library manifest cadbuildr.tslot` lists 18 items in a
+cadbuildr.foundation.library manifest cadbuildr.tslot` lists 38 items in a
 "T-slot" toolbar (Profiles, Frames, Hardware, Caps feet & panels, Doors,
-Projects) with enum / number / bool widgets, presets and interfaces. The
+Linear motion, Cable management, Projects) with enum / number / bool widgets, presets and interfaces. The
 entry point is `[project.entry-points."cadbuildr.libraries"] tslot`.
 
 ### Interfaces
@@ -126,6 +154,10 @@ entry point is `[project.entry-points."cadbuildr.libraries"] tslot`.
   `ScrewHole(size, depth)` (group `holes`).
 - Bracket legs, panel back, foot / caster mount, hinge leaves, handle
   mount: `PlaneFace` (planar on a `TSlot`).
+- Slot-riding vendor parts (sliding blocks, T-bolts, concealed connectors,
+  strips, the Bosch cable duct clip, keyed castor plates): `TSlotNutSeat(slot)`.
+- Roller guides: `SlideRail(profile)` / `SlideCarriage(profile)` ("LF6S",
+  "8 D14").
 
 stdlib's 6 mm `TSlotNut` fits `20-2020` and every `B20-*` slot; it is refused
 by the 80/20 inch slots (6.5 / 8.1 mm) with `IncompatibleInterfaces`.
@@ -182,6 +214,8 @@ extrusion (stdlib's `AluExtrusion` convention).
 - Accessories (`accessories.py`): leveling feet (M5, M6, M8, 1/4-20,
   5/16-18), casters (50 / 75 / 100 mm), hinges (20 / 30 / 40), U handles
   (100 / 120 / 180 mm). Generic, our designations (`FOOT-M8-40`).
+- Bosch / item accessories (`hardware.py`, `fittings.py`, `guides.py`; data in
+  `catalogs/bosch_accessories.py`, `catalogs/item_accessories.py`): see the table above.
 
 ### Approximations
 
@@ -227,15 +261,32 @@ extrusion (stdlib's `AluExtrusion` convention).
   drawing (`catalogs/_measured.py`); openings, lips, depths and bores are the printed values.
 - Estimated (labelled in each row): Bosch bracket hole positions / wall (drawing dims read as
   features), cover cap thickness, the twist-in nut chamfer; item nut dome height, bracket wall
-  and clearance hole, Standard-Fastening access bore; panel allowance for Bosch / item
+  and clearance hole, Standard-Fastening access bore; panel allowance for item
   (2 x (depth - 1.5 mm)); panel densities; linear-bearing pad tongue.
 - 40-4080-Lite, 45-9090, Bosch 80x80L and item 80x80 did not trace cleanly (overlapping
   paths): left out until they do (a parametric section missed their area by > 15 %).
 
+### Nov-29 wave: Bosch Rexroth / item accessories
+
+- Read from MGE 14.0 (page per row) and item's data sheets / product pages; drawings
+  viewed, never committed. Printed values drive the geometry (T-bolt l / b, sliding block
+  h / h1 / l, quick connector sleeve D and its 18 / 22.5 mm offset, connector 45° base and
+  face lengths, joint square / length, hinge A / a / pitch, rim allowance, handle size and
+  hole pitch, foot D / M / L, base plate 110 / 85 / 75, castor h / plate / holes, duct outer
+  and inner sizes, LF6S rail 40 / 36 / 21 / 10.25 and trolley 90 x 26 / 62.5, item roller
+  guide 160 / 28 / 2). Tests check these on the built parts' extents.
+- Estimated (labelled per row / class): sliding block and T-bolt head widths (= the twist-in
+  T-nut), quick connector housing, central bolt head, connector 45° rear outline, joint
+  knuckle, strip sections, handle grip radius, magnet catch housing, foot base crown, castor
+  forks, duct clip, LF6S rod rib (area 395 vs 405 mm² printed) and bearing rollers, item
+  bearing unit block and shaft height.
+
 ## Not supported (yet)
 
-- Misumi catalog, V-slot wheels and gantry plates; Bosch / item linear guides.
-- Pivot joints, panel retainers / gaskets.
+- Misumi catalog, V-slot wheels and gantry plates; Bosch LF12 / LF20 and item D6 / D10 / D25
+  roller guides, drives (toothed belt) for the guides.
+- Bosch aluminium cable duct (11-3, sizes only), item Foot Mounting Bracket 8 D80, item
+  Profile Seal (pneumatic) and Panel Fixing Profile; designLINE / stainless variants.
 - Multi-cell profiles in `box` / `table` (posts land between slots: use `TSlotFrame` with
   your own skeleton, or `rectangle_frame`).
 - 45-degree / non-perpendicular joints; members off a slot line.

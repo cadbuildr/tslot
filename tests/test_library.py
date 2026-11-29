@@ -44,6 +44,21 @@ EXPECTED_ITEMS = {
     "TSlotDoor",
     "LinearBearing",
     "LinearSlide",
+    "TBolt",
+    "ConcealedConnector",
+    "Connector45",
+    "SwivelJoint",
+    "CatalogHinge",
+    "SlotStrip",
+    "BowHandle",
+    "MagnetCatch",
+    "ModularFoot",
+    "FootBase",
+    "FloorBase",
+    "PlateCastor",
+    "CableDuct",
+    "CamRollerGuide",
+    "RollerGuide8D14",
 }
 
 

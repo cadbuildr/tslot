@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from ..catalog import Catalog, ConnectorSpec, ProfileSpec, register_catalog
 from ._measured import measured_series
+from .item_accessories import ACCESSORIES
 
 SHEET = "https://cdn.item24.com/product-assets/DOK_PROD_{id}_%23SEN_%23AIN_%23V1.pdf"
 ISO_7380 = "ISO 7380-1 (button head: dk / k for M5 = 9.5 / 2.75, M6 = 10.5 / 3.3, M8 = 14 / 4.4)"
@@ -290,6 +291,9 @@ def _build() -> Catalog:
             ),
         )
         defaults[("end_cap", prof)] = cap
+    # accessories (fasteners, brackets, hinges, feet, guides, ducts...)
+    for acc in ACCESSORIES:
+        connectors[acc.part_number] = acc
     return Catalog(
         name="item",
         vendor="item Industrietechnik",

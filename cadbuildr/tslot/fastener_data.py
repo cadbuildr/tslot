@@ -11,7 +11,8 @@ Sources (all mm):
   button head / socket head cap screws.
 
 ``Estimated:`` the inch button-head key engagement ``t`` (B18.3 lists a
-minimum; the drawn value is that minimum).
+minimum; the drawn value is that minimum); the M16 button-head key
+engagement (ISO 7380-1 stops at M16 with s = 10; t read as 5.5).
 """
 
 from __future__ import annotations
@@ -35,11 +36,14 @@ class ThreadData:
 
 
 THREADS: dict[str, ThreadData] = {
+    "M3": ThreadData(3.0, 0.5, 2.5, 2.0, 1.04, 2.5, 1.3, 5.5, 3.0),
     "M4": ThreadData(4.0, 0.7, 3.3, 2.5, 1.3, 3.0, 2.0, 7.0, 4.0),
     "M5": ThreadData(5.0, 0.8, 4.2, 3.0, 1.3, 4.0, 2.5, 8.5, 5.0),
     "M6": ThreadData(6.0, 1.0, 5.0, 4.0, 1.5, 5.0, 3.0, 10.0, 6.0),
     "M8": ThreadData(8.0, 1.25, 6.8, 5.0, 2.3, 6.0, 4.0, 13.0, 8.0),
+    "M10": ThreadData(10.0, 1.5, 8.5, 6.0, 3.3, 8.0, 5.0, 16.0, 10.0),
     "M12": ThreadData(12.0, 1.75, 10.2, 8.0, 4.3, 10.0, 6.0, 18.0, 12.0),
+    "M16": ThreadData(16.0, 2.0, 14.0, 10.0, 5.5, 14.0, 8.0, 24.0, 16.0),
     "10-32": ThreadData(
         0.190 * IN,
         IN / 32,
