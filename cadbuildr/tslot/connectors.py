@@ -75,11 +75,14 @@ THREAD_DIAMETER = {
     "1/4-20": 6.35,
     "5/16-18": 7.9375,
     "10-32": 4.826,
+    "M3": 3.0,
     "M4": 4.0,
     "M5": 5.0,
     "M6": 6.0,
     "M8": 8.0,
+    "M10": 10.0,
     "M12": 12.0,
+    "M16": 16.0,
 }
 
 
@@ -264,7 +267,9 @@ class TNut(Connector):
         - a neck rising into the slot opening (0.2 mm clearance each side,
           0.2 mm below the face), the locating feature of standard / roll-in
           / drop-in nuts (economy nuts are flat bars: no neck);
-        - roll-in nuts: the spring ball on top of the body beside the neck.
+        - roll-in nuts and spring nuts / blocks (``spring_tnut``,
+          ``swivel_spring_tnut``): the spring ball on top of the body beside
+          the neck.
 
         Estimated: neck height, chamfer size (from the series' taper), the
         drop-in nut's twist-in rounding (drawn as the standard section) and
@@ -283,12 +288,16 @@ class TNut(Connector):
             (W / 2, bot + c),
             (W / 2, top),
         ]
+        if c < 1e-6:  # straight chamber walls (e.g. Bosch 45 series): no chamfer
+            pts = [(-W / 2, top), (-W / 2, bot), (W / 2, bot), (W / 2, top)]
         has_neck = not spec.kind.startswith("economy")
         if has_neck:
             n = series.opening / 2 - 0.2
             pts[-1:] = [(W / 2, top), (n, top), (n, -0.2), (-n, -0.2), (-n, top)]
         self.prism((-L / 2, 0, 0), (0, 1, 0), (1, 0, 0), pts, 0.0, L)
-        if spec.kind.startswith("roll_in"):
+        if spec.kind.startswith("roll_in") or "spring" in spec.kind:
+            # roll-in spring ball / spring-mounted thrust piece (item St nuts,
+            # Bosch swivel-in blocks with spring)
             r = 0.2 * T
             y = (series.opening / 2 + W / 2) / 2
             sk = Sketch(self._plane((0, y, top), (1, 0, 0), (0, 0, 1)))
@@ -432,14 +441,18 @@ class CornerBracket(Connector):
             (0, 0, 0), (1, 0, 0), (0, -1, 0), bracket_profile(leg, t), -W / 2, W / 2
         )
         self.holes = tuple(self.d["holes"])
+        # double brackets (80 wide) carry two hole rows across (``rows``)
+        self.rows = tuple(self.d.get("rows", (0.0,)))
         size = spec.thread
         for i, h in enumerate(self.holes):
-            self.cylinder((h, 0, 0), (0, 0, 1), hole / 2, -1.0, t + 1.0, cut=True)
-            self.cylinder((0, 0, h), (1, 0, 0), hole / 2, -1.0, t + 1.0, cut=True)
-            self.add_anchor(make_anchor(f"hole_a_{i}", (h, 0.0, t)))
+            for y in self.rows:
+                self.cylinder((h, y, 0), (0, 0, 1), hole / 2, -1.0, t + 1.0, cut=True)
+                self.cylinder((0, y, h), (1, 0, 0), hole / 2, -1.0, t + 1.0, cut=True)
+            y0 = self.rows[0]
+            self.add_anchor(make_anchor(f"hole_a_{i}", (h, y0, t)))
             self.add_anchor(
                 make_anchor(
-                    f"hole_b_{i}", (t, 0.0, h), z_axis=(1, 0, 0), x_axis=(0, 0, 1)
+                    f"hole_b_{i}", (t, y0, h), z_axis=(1, 0, 0), x_axis=(0, 0, 1)
                 )
             )
             for name in (f"hole_a_{i}", f"hole_b_{i}"):

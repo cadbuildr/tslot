@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from ..catalog import Catalog, ConnectorSpec, ProfileSpec, register_catalog
 from ._measured import measured_series
+from .bosch_accessories import ACCESSORIES
 
 MGE = "https://docs.rs-online.com/4b0e/A700000009494056.pdf"
 DIN_7984 = "DIN 7984 (low head socket cap screw: dk / k for M6 = 10 / 3.5, M8 = 13 / 5)"
@@ -230,6 +231,9 @@ def _build() -> Catalog:
             ),
         )
         defaults[("end_cap", prof)] = cap
+    # accessories (fasteners, brackets, hinges, feet, guides, ducts...)
+    for acc in ACCESSORIES:
+        connectors[acc.part_number] = acc
     return Catalog(
         name="bosch",
         vendor="Bosch Rexroth",

@@ -182,25 +182,41 @@ class Caster(Connector):
 
 
 class HingeLeaf(Connector):
-    """One leaf of a ``Hinge`` (not inserted on its own). Leaf ``a`` lies on
-    -X, leaf ``b`` on +X, plate z in [0, t], pivot along +Y at (0, 0, k/2).
-    Leaf a carries knuckles 1, 3, 5 of 5 and the pin; leaf b knuckles 2, 4,
-    bored for the pin. Each leaf has one counterbored screw hole."""
+    """One leaf of a ``Hinge`` / ``CatalogHinge`` (not inserted on its own).
+    Leaf ``a`` lies on -X, leaf ``b`` on +X, plate z in [0, t], pivot along
+    +Y at (0, 0, k/2). Leaf a carries knuckles 1, 3, 5 of 5 and the pin;
+    leaf b knuckles 2, 4, bored for the pin. With ``dims["stacked"]`` (lift-off
+    hinges such as item's Hinge Al) leaf a has one knuckle on the lower half
+    of the pin and leaf b on the upper half instead.
+
+    Screw holes: one counterbored hole per leaf at ``w / 2 + k / 4`` from the
+    pivot, or, when the row gives ``hole_offset`` / ``hole_pitch`` / ``hole``
+    (Bosch hinge aluminum: a / b and the 23 mm pitch), one or two holes at
+    that offset."""
 
     kind: ClassVar[str] = "hinge"
 
     def __init__(self, spec, side: str):
         super().__init__(spec, f"hinge_leaf_{side}")
-        L, w, t, k = (spec.dims[n] for n in ("length", "leaf", "thickness", "knuckle"))
+        d = spec.dims
+        L, w, t, k = (d[n] for n in ("length", "leaf", "thickness", "knuckle"))
         sgn = -1.0 if side == "a" else 1.0
         x0, x1 = sorted((sgn * k / 2, sgn * w))
-        self.box(x0, x1, -L / 2, L / 2, 0.0, t)
-        seg = L / 5
         gap = 0.2  # running clearance between knuckles
-        own = (0, 2, 4) if side == "a" else (1, 3)
-        for i in own:
-            y0 = -L / 2 + i * seg + (gap / 2 if i else 0.0)
-            y1 = -L / 2 + (i + 1) * seg - (gap / 2 if i < 4 else 0.0)
+        if d.get("stacked"):
+            half = (-L / 2, -1.5) if side == "a" else (1.5, L / 2)
+            self.box(x0, x1, half[0], half[1], 0.0, t)
+            spans = [half]
+        else:
+            self.box(x0, x1, -L / 2, L / 2, 0.0, t)
+            seg = L / 5
+            own = (0, 2, 4) if side == "a" else (1, 3)
+            spans = []
+            for i in own:
+                y0 = -L / 2 + i * seg + (gap / 2 if i else 0.0)
+                y1 = -L / 2 + (i + 1) * seg - (gap / 2 if i < 4 else 0.0)
+                spans.append((y0, y1))
+        for y0, y1 in spans:
             self.cylinder((0, y0, k / 2), (0, 1, 0), k / 2, 0.0, y1 - y0)
             bx0, bx1 = sorted((0.0, sgn * k / 2))
             self.box(bx0, bx1, y0, y1, 0.0, t)  # web: knuckle to plate
@@ -212,13 +228,23 @@ class HingeLeaf(Connector):
                 (0, -L / 2 - 1, k / 2), (0, 1, 0), pin_r + 0.1, 0.0, L + 2, cut=True
             )
         td = thread_data(spec.thread)
-        hx = sgn * (w / 2 + k / 4)
-        self.cylinder(
-            (hx, 0, 0), (0, 0, 1), td.major * 1.1 / 2, -1.0, t + 1.0, cut=True
-        )
-        self.cylinder(
-            (hx, 0, 0), (0, 0, 1), (td.cap_head + 0.5) / 2, t / 2, t + 1.0, cut=True
-        )
+        if "hole_offset" in d:
+            hx = sgn * d["hole_offset"]
+            p = d.get("hole_pitch", 0.0)
+            ys = (-p / 2, p / 2) if p > 0 else (0.0,)
+            if d.get("stacked"):
+                ys = (sum(spans[0]) / 2,)
+            bore = d.get("hole", td.major * 1.1)
+        else:
+            hx = sgn * (w / 2 + k / 4)
+            ys = (0.0,)
+            bore = td.major * 1.1
+        self.hole_positions = [(hx, y) for y in ys]
+        for y in ys:
+            self.cylinder((hx, y, 0), (0, 0, 1), bore / 2, -1.0, t + 1.0, cut=True)
+            self.cylinder(
+                (hx, y, 0), (0, 0, 1), (td.cap_head + 0.5) / 2, t / 2, t + 1.0, cut=True
+            )
         self.add_anchor(
             make_anchor(
                 f"leaf_{side}", (hx, 0.0, 0.0), z_axis=(0, 0, -1), x_axis=(0, 1, 0)
