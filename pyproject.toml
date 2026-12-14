@@ -1,20 +1,15 @@
 [project]
 name = "cadbuildr-tslot"
-version = "0.2.0"
-description = "T-slot aluminium framing on CADbuildr foundation + frames: 80/20, Bosch Rexroth and item profiles traced from the vendors' drawings, connectors with part numbers, frames, doors, linear bearings, BOM, stock cut plans and checks"
+version = "0.3.0"
+description = "Moved: T-slot framing is now cadbuildr.frames.tslot in cadbuildr-frames. This release only installs cadbuildr-frames."
 readme = "README.md"
 requires-python = ">=3.10.0,<4.0.0"
 authors = [
     {name = "CADbuildr Team"},
 ]
 dependencies = [
-    "cadbuildr-foundation>=0.3.0,<0.4.0",
-    "cadbuildr-frames>=0.3.0,<0.4.0",
-    "numpy>=1.24",
+    "cadbuildr-frames>=0.4.0,<0.5.0",
 ]
-
-[project.entry-points."cadbuildr.libraries"]
-tslot = "cadbuildr.tslot"
 
 [dependency-groups]
 dev = [
@@ -22,9 +17,8 @@ dev = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = [
-    "cadbuildr",
-]
+# No code of its own: the wheel only carries the dependency on cadbuildr-frames.
+bypass-selection = true
 
 [build-system]
 requires = [

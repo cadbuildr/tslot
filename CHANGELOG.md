@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 (2026-12-14)
+
+### Moved
+
+- The code moved to `cadbuildr-frames` 0.4 as `cadbuildr.frames.tslot`. This
+  release has no code of its own and depends on `cadbuildr-frames>=0.4.0,<0.5.0`,
+  so it works with `cadbuildr-foundation` 0.4 and no longer downgrades it.
+
 ## 0.2.0 (unreleased)
 
 Synced from the CADbuildr monorepo (Nov-27 refactor, `55ef2f4dc`).
